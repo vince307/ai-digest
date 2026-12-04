@@ -577,7 +577,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | verdict-skew | summarise-exhausted | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer | newsletter-prune) ;;
+      settings-store | verdict-skew | summarise-exhausted | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer | newsletter-prune | demo-prune) ;;
       *) return 1 ;;
     esac
   done
@@ -718,6 +718,11 @@ daily_alerts() {
   # `newsletter-prune`, never the generic `<name>-exit<rc>` (the digest does not depend on it).
   if [[ "$name" == newsletter-prune ]]; then
     if ((rc != 0)); then add_reason newsletter-prune; fi
+    return 0
+  fi
+  # demo-prune (demo-account): the daily retention step of the demo store; same rule as newsletter-prune.
+  if [[ "$name" == demo-prune ]]; then
+    if ((rc != 0)); then add_reason demo-prune; fi
     return 0
   fi
   if ((rc >= 2)); then
@@ -992,6 +997,8 @@ mode_daily() {
   PROXY_VALUE=""
   # Retention of the public sign-up store (pending and expired rows); an absent store prints `store=absent` and writes nothing.
   step newsletter-prune no no 120 newsletter prune
+  # Retention of the demo contacts (consent, entries, old rows); an absent store prints `store=absent` and writes nothing.
+  step demo-prune no no 120 demo prune
   # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
   # An empty answer is systemctl failing (a dead bus), not a disabled timer: advisory systemctl-unknown (OB-227). The backup
   # stamp is the server's own (OB-228): over 30 h old means the nightly backup did not run.

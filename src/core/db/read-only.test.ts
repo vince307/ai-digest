@@ -7,6 +7,7 @@ import { engineMigrationsDir, migrationCount, openDatabase, type Db } from "./op
 import { resetPortalLog } from "../portal/log";
 import { clearReadOnlyHandles, openReadOnly, readOnlyHandle, withReadPass } from "./read-only";
 import { closeEditionsDbs, editionsDbPath, editionsMigrationsDir, withEditionsRead } from "./editions";
+import { closeDemoDbs, demoDbPath, demoMigrationsDir, withDemoRead } from "./demo";
 import { closeGuestsDbs, guestsDbPath, guestsMigrationsDir, withGuestsRead } from "./guests";
 import { closeNewsletterDbs, newsletterDbPath, newsletterMigrationsDir, withNewsletterRead } from "./newsletter";
 import { closePlanDbs, planDbPath, planMigrationsDir, withPlanRead } from "./plan";
@@ -159,6 +160,7 @@ describe("the store head of an unclassified read fault (OB-352)", () => {
   };
   afterEach(() => {
     closePlanDbs();
+    closeDemoDbs();
     closeGuestsDbs();
     closeNewsletterDbs();
     closeEditionsDbs();
@@ -167,6 +169,7 @@ describe("the store head of an unclassified read fault (OB-352)", () => {
   it.each([
     ["plan_db", (e: Record<string, string>) => planDbPath(e)!, planMigrationsDir, (e: Record<string, string>) => withPlanRead(e, bug)],
     ["guests_db", (e: Record<string, string>) => guestsDbPath(e)!, guestsMigrationsDir, (e: Record<string, string>) => withGuestsRead(e, bug)],
+    ["demo_db", (e: Record<string, string>) => demoDbPath(e)!, demoMigrationsDir, (e: Record<string, string>) => withDemoRead(e, bug)],
     ["newsletter_db", (e: Record<string, string>) => newsletterDbPath(e)!, newsletterMigrationsDir, (e: Record<string, string>) => withNewsletterRead(e, bug)],
     ["editions_db", () => editionsDbPath(dir), editionsMigrationsDir, (e: Record<string, string>) => withEditionsRead(e, bug)],
   ])("%s logs its own head", (head, pathOf, migrations, run) => {

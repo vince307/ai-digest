@@ -14,6 +14,7 @@
     "settings": "tsx src/core/cli.ts settings",
     "guests": "tsx src/core/cli.ts guests",
     "newsletter": "tsx src/core/cli.ts newsletter",
+    "demo": "tsx src/core/cli.ts demo",
     "usage": "tsx src/core/cli.ts usage",
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",

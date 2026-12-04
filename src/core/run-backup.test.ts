@@ -8,6 +8,7 @@ import { loadSources } from "./config/sources";
 import { chatMigrationsDir, closeChatDbs, createThread, appendUserMessage } from "./db/chat";
 import { closeSettingsDbs, settingsMigrationsDir } from "./db/settings";
 import { savePromptVersion } from "./settings/operations";
+import { demoMigrationsDir } from "./db/demo";
 import { closeGuestsDbs, guestsMigrationsDir } from "./db/guests";
 import { closeNewsletterDbs, newsletterMigrationsDir, openNewsletterWriter, recordSignup } from "./db/newsletter";
 import { closeUsageDbs, recordCall, usageMigrationsDir } from "./db/usage";
@@ -458,6 +459,25 @@ describe("backup with guests.db and newsletter.db (opt-in, AI_DIGEST_BACKUP_PEOP
     seedPeople();
     await backup([], { env: { AI_DIGEST_BACKUP_PEOPLE: "yes" } });
     expect(walk(snapshotDir()).join()).not.toMatch(/guests|newsletter/);
+  });
+
+  it("a present data/demo.db stays out of the snapshot and its sums, with and without the people flag (frozen file set)", async () => {
+    seedRoot();
+    const d = openDatabase(join(root, "data", "demo.db"), demoMigrationsDir);
+    d.prepare("INSERT INTO contacts (address, consent_at, created_at) VALUES ('d@example.test', '2026-12-04T00:00:00Z', '2026-12-04T00:00:00Z')").run();
+    d.close();
+    for (const env of [{}, { AI_DIGEST_BACKUP_PEOPLE: "1" }]) {
+      const r = await backup([], { env });
+      expect(r.code).toBe(0);
+      const snap = snapshotDir();
+      const names = walk(snap);
+      const sums = readFileSync(join(snap, "SHA256SUMS"), "utf8");
+      expect(names.join()).not.toMatch(/demo/);
+      expect(sums).not.toMatch(/demo/);
+      expect(readFileSync(join(snap, "meta"), "utf8")).not.toContain("demo");
+      for (const n of names.filter((x) => !/guests|newsletter/.test(x))) expect(n, n).toMatch(/^(data\/(ai-digest|chat|share|settings|usage|guests|newsletter)\.db|sources\.yaml|meta|SHA256SUMS|digest\/[0-9]{4}-W[0-9]{2}\.md)$/);
+      rmSync(snap, { recursive: true, force: true });
+    }
   });
 
   it.each([

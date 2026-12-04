@@ -50,7 +50,7 @@ const INTRO: Record<string, string> = {
  * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
  * deploy/ directory, so a runtime import of it would break this mail.
  */
-export const ADVISORY_REASONS = ["settings-store", "verdict-skew", "summarise-exhausted", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer", "newsletter-prune"] as const;
+export const ADVISORY_REASONS = ["settings-store", "verdict-skew", "summarise-exhausted", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer", "newsletter-prune", "demo-prune"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
 /** The wrapper's Friday or Tuesday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
@@ -85,6 +85,9 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "newsletter-prune":
     "Dzienne czyszczenie zapisów na newsletter (`newsletter prune`) nie powiodło się — baza zapisów jest nieczytelna albo zajęta; digest nie zależy od tego kroku (linia `run: mode=daily step=newsletter-prune`); runbook § 15.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "demo-prune":
+    "Dzienne czyszczenie kontaktów demo (`demo prune`) nie powiodło się — baza demo jest nieczytelna albo zajęta, albo obraz jeszcze nie zna polecenia; digest nie zależy od tego kroku (linia `run: mode=daily step=demo-prune`); runbook § 15.",
 };
 export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).

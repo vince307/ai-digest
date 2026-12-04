@@ -135,6 +135,12 @@ out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import ts
 [ "$(printf '%s\n' "$out" | tail -n 1)" = "guests track present" ] || fail "the image lacks the guests migration track: $out"
 ok "guests track in the image"
 
+# demo-account: the demo track ships in the image (demo.db itself is created by the first demo request).
+demo_js='import { existsSync, readdirSync } from "node:fs"; import { demoMigrationsDir } from "/app/src/core/db/demo.ts"; console.log("demo track " + (existsSync(demoMigrationsDir) && readdirSync(demoMigrationsDir).includes("0001_demo.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$demo_js" 2>&1)" || fail "demo track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "demo track present" ] || fail "the image lacks the demo migration track: $out"
+ok "demo track in the image"
+
 # newsletter-signup: the newsletter track ships in the image (newsletter.db itself is created by the first sign-up).
 newsletter_js='import { existsSync, readdirSync } from "node:fs"; import { newsletterMigrationsDir } from "/app/src/core/db/newsletter.ts"; console.log("newsletter track " + (existsSync(newsletterMigrationsDir) && readdirSync(newsletterMigrationsDir).includes("0001_subscribers.sql") ? "present" : "missing"))'
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$newsletter_js" 2>&1)" || fail "newsletter track check failed: $out"
