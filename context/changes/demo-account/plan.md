@@ -943,9 +943,9 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Automated
 
-- [ ] 6.1 `pnpm exec playwright test tests/e2e/demo-entry.anon.spec.ts tests/e2e/demo-readonly.spec.ts tests/e2e/demo-sample.spec.ts` green from a cold server.
-- [ ] 6.2 Deliberate breaks, each red then restored before the specs are committed, quoted in handoff §3: pass `"owner"` into `settingsProps` for demo (red on the recipient marker in the `/settings` HTML); remove `await requireOwner()` from `addSourceAction` (red on the unchanged source list — the meta-check names that the scan would also go red, so the E2E row proves the runtime, not only the structure); drop the demo branch from `demoRedirect` (red on the share redirect row); take the sample address from a field (red on the recipient row).
-- [ ] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (142) + this change's E2E delta, no retry-only pass (lesson).
+- [x] 6.1 `pnpm exec playwright test tests/e2e/demo-entry.anon.spec.ts tests/e2e/demo-readonly.spec.ts tests/e2e/demo-sample.spec.ts` green from a cold server. — 4b8194b7
+- [x] 6.2 Deliberate breaks, each red then restored before the specs are committed, quoted in handoff §3: pass `"owner"` into `settingsProps` for demo (red on the recipient marker in the `/settings` HTML); remove `await requireOwner()` from `addSourceAction` (red on the unchanged source list — the meta-check names that the scan would also go red, so the E2E row proves the runtime, not only the structure); drop the demo branch from `demoRedirect` (red on the share redirect row); take the sample address from a field (red on the recipient row). — 4b8194b7
+- [x] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (142) + this change's E2E delta, no retry-only pass (lesson). — 4b8194b7
 
 #### Manual
 
