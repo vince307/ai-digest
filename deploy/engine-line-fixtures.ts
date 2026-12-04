@@ -101,7 +101,7 @@ export const PORTAL_ERROR_EREs = {
   // a lost visitor request (a failed or busy unsubscribe, a failed or uncertain tester request): its own count and threshold, on top of `fault` (OB-345, OB-407)
   doorFailed: "^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)",
   // a present Origin that is not the portal's own, on the four doors (OB-408, OB-412): the configuration case
-  originMismatch: "^portal: (newsletter_(signup|confirm|unsubscribe)|tester_request)=refused reason=origin cause=mismatch( |$)",
+  originMismatch: "^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)",
   refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",
   restart: "^portal: stopped exit=[0-9]+ ",
   oom: "^portal: stopped .*oom=true( |$)",

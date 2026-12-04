@@ -590,14 +590,17 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
       expect(t).toContain("szczegóły: `ssh ad-ops runs`, runbook § 16. `door_failed=` powyżej 0");
       expect(t).toContain(D);
       expect(t).toContain("`tester_request=failed|uncertain`");
+      expect(t).toContain("`newsletter_unsubscribe=busy via=one_click`");
+      expect(t).toContain("dostawca poczty ponowił wypis i nic nie zginęło");
       expect(t).not.toContain(O);
     });
-    it("origin_mismatch at the threshold (3) adds clause O only, with the four-door text", async () => {
+    it("origin_mismatch at the threshold (3) adds clause O only, with the two-form text", async () => {
       const t = await textFor(FIELDS("0", "3"));
       expect(t).toContain(O);
       expect(t).toContain("`reason=origin cause=mismatch`");
       expect(t).toContain("co najmniej 3");
-      expect(t).toContain("potwierdzenie lub wypis z linku w mailu");
+      expect(t).toContain("formularz newslettera lub testera odrzucił w ciągu doby");
+      expect(t).not.toContain("potwierdzenie lub wypis z linku w mailu");
       expect(t).not.toContain(D);
     });
     it("origin_mismatch below the threshold (2) adds no clause O; with door_failed=1 only D", async () => {

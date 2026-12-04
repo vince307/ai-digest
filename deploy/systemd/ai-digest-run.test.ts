@@ -3980,13 +3980,16 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
         expect(alertLine(r), line).toBe("run: mode=daily alert=yes reasons=portal-errors");
       }
     });
-    it("origin_mismatch counts cause=mismatch on the four doors; 1 and 2 alone do not alarm, 3 do", () => {
+    it("origin_mismatch counts cause=mismatch on the two public forms only (OB-430); 1 and 2 alone do not alarm, 3 do", () => {
       const MM = [
         "portal: newsletter_signup=refused reason=origin cause=mismatch",
         "portal: tester_request=refused reason=origin cause=mismatch",
-        "portal: newsletter_confirm=refused reason=origin cause=mismatch",
-        "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch",
+        "portal: newsletter_signup=refused reason=origin cause=mismatch",
+        "portal: tester_request=refused reason=origin cause=mismatch",
       ];
+      const link = wrap(["daily"], j("portal: newsletter_confirm=refused reason=origin cause=mismatch", "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch via=one_click", "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch via=page"));
+      expect(tail(link)).toContain("origin_mismatch=0");
+      expect(alertLine(link)).toBe("run: mode=daily alert=no");
       for (const n of [1, 2]) {
         const r = wrap(["daily"], j(...MM.slice(0, n)));
         expect(fullLine(r), String(n)).toBe(`run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0 origin_mismatch=${n}`);

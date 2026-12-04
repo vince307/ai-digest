@@ -275,13 +275,12 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
       expect(is("doorFailed", l), l).toBe(false);
     }
   });
-  it("`originMismatch` matches only a present, different Origin on the four doors", () => {
+  it("`originMismatch` matches only a present, different Origin on the two public forms (OB-430: the link doors are not counted)", () => {
     for (const l of [
       "portal: newsletter_signup=refused reason=origin cause=mismatch",
       "portal: tester_request=refused reason=origin cause=mismatch",
       "portal: tester_request=refused reason=origin cause=mismatch suppressed=2",
-      "portal: newsletter_confirm=refused reason=origin cause=mismatch",
-      "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch",
+      "portal: newsletter_signup=refused reason=origin cause=mismatch via=page",
     ]) {
       expect(is("originMismatch", l), l).toBe(true);
     }
@@ -293,6 +292,9 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
       "portal: newsletter_confirm=refused reason=origin cause=absent",
       "portal: newsletter_unsubscribe=refused reason=origin cause=null",
       "portal: newsletter_admin=refused reason=origin cause=mismatch",
+      "portal: newsletter_confirm=refused reason=origin cause=mismatch",
+      "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch",
+      "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch via=one_click",
     ]) {
       expect(is("originMismatch", l), l).toBe(false);
     }

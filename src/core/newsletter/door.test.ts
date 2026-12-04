@@ -387,7 +387,7 @@ describe("POST confirm and unsubscribe", () => {
     const res = await post(kind, "tok", { origin: "https://evil.invalid" });
     expect(res.status).toBe(403);
     expect(logged.filter((l) => l.includes(`newsletter_${kind}=refused`))).toEqual([
-      `portal: newsletter_${kind}=refused reason=origin cause=mismatch`,
+      `portal: newsletter_${kind}=refused reason=origin cause=mismatch${kind === "unsubscribe" ? " via=page" : ""}`,
     ]);
     expect(logged.join("\n")).not.toContain("evil.invalid");
   });
@@ -617,10 +617,45 @@ describe("one-click answers and the via= word (OB-420)", () => {
     expect(logged.some((l) => l.startsWith("portal: newsletter_confirm") && l.includes("via="))).toBe(false);
   });
 
-  it("refusal lines carry no via=", async () => {
-    await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }, { origin: "https://evil.invalid" }), deps());
-    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=refused") && l.includes("via="))).toBe(false);
-    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=refused reason=origin cause=mismatch"))).toBe(true);
+  it("every refusal of an unsubscribe POST ends with via= decided by the query token (OB-429)", async () => {
+    const post = (url: string, type: string, body: string, headers: Record<string, string> = {}) =>
+      new Request(url, { method: "POST", headers: { "content-type": type, ...headers }, body });
+    const U = "http://127.0.0.1:3100/api/newsletter/unsubscribe";
+    const FORM = "application/x-www-form-urlencoded";
+    for (const [query, via] of [["?token=t", "one_click"], ["", "page"]] as const) {
+      logged.length = 0;
+      await handleDoor("unsubscribe", post(U + query, "text/plain", "x"), deps());
+      await handleDoor("unsubscribe", post(U + query, FORM, "x".repeat(5000)), deps());
+      await handleDoor("unsubscribe", post(U + query, FORM, "List-Unsubscribe=One-Click"), deps({ env: {} as NodeJS.ProcessEnv }));
+      await handleDoor("unsubscribe", post(U + query, FORM, "List-Unsubscribe=One-Click", { origin: "https://evil.invalid" }), deps());
+      expect(logged.filter((l) => l.startsWith("portal: newsletter_unsubscribe=refused"))).toEqual([
+        `portal: newsletter_unsubscribe=refused reason=bad_type via=${via}`,
+        `portal: newsletter_unsubscribe=refused reason=too_large via=${via}`,
+        `portal: newsletter_unsubscribe=refused reason=config via=${via}`,
+        `portal: newsletter_unsubscribe=refused reason=origin cause=mismatch via=${via}`,
+      ]);
+    }
   });
+
+  it("a refused window carries via= too, and confirm refusals never do", async () => {
+    const ops = { unsubscribeSubscription: () => "unknown" as const, confirmSubscription: () => "unknown" as const };
+    for (let i = 0; i < 70; i++) await handleDoor("unsubscribe", oneClick("t"), deps({ ops }));
+    expect(logged).toContain("portal: newsletter_unsubscribe=refused reason=window via=one_click");
+    logged.length = 0;
+    await handleDoor("confirm", form("/api/newsletter/confirm", { token: "t" }, { origin: "https://evil.invalid" }), deps());
+    expect(logged).toEqual(["portal: newsletter_confirm=refused reason=origin cause=mismatch"]);
+  });
+
+  it("a query token without the One-Click field is named, answered as before, and counted via=one_click", async () => {
+    const noField = new Request("http://127.0.0.1:3100/api/newsletter/unsubscribe?token=t", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "token=t",
+    });
+    const res = await handleDoor("unsubscribe", noField, deps({ ops: opsFor("ok") }));
+    expect(res.status).toBe(303);
+    expect(logged).toContain("portal: newsletter_unsubscribe=ok reason=no_one_click_field via=one_click");
+  });
+
 });
 

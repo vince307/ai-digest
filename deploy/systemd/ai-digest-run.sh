@@ -962,7 +962,7 @@ portal_errors_line() {
     dropped=$((dropped + 10#$v))
   done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
   door_failed="$(portal_count '^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)')"
-  origin_mismatch="$(portal_count '^portal: (newsletter_(signup|confirm|unsubscribe)|tester_request)=refused reason=origin cause=mismatch( |$)')"
+  origin_mismatch="$(portal_count '^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)')"
   echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed origin_mismatch=$origin_mismatch"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
     faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX || door_failed >= PORTAL_DOOR_FAILED_MAX || origin_mismatch >= PORTAL_ORIGIN_MISMATCH_MAX)); then

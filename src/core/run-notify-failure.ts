@@ -134,10 +134,10 @@ export const ORIGIN_MISMATCH_MAX = 3;
 const ORIGIN_MISMATCH_RE = / origin_mismatch=([0-9]+)(?= |$)/;
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const DOOR_FAILED_CLAUSE =
-  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`.";
+  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const ORIGIN_MISMATCH_CLAUSE =
-  "`origin_mismatch=` co najmniej 3: formularz newslettera lub testera albo potwierdzenie lub wypis z linku w mailu odrzuciły w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
+  "`origin_mismatch=` co najmniej 3: formularz newslettera lub testera odrzucił w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
 /** Clauses D and O for the `portal-errors` token, from the LAST daily `portal_errors=` line (none for `unknown`, zero or a thirteen-field line). */
 function portalErrorClauses(lines: string[]): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {
