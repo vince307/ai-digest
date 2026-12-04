@@ -719,11 +719,11 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 2.1 `run-send.test.ts` (temp stores): an uncertain edition → confirm line, exit 0, then `editionSendState` = `sent`, the week row `sent_at` = `send_started_at`, `unsentBefore` no longer lists it, no SMTP call (transport factory never called, no mail variables set); an unsent, sent or unknown edition → `not uncertain (state=…)`, exit 1, nothing written; an edition `uncertain` only through the week row (own `send_started_at` null, week row marker after its `built_at`) → confirmed with `sent_at` = the week row's `send_started_at`; a legacy uncertain week with no editions → week confirm line, exit 0; `--confirm` with no label or with `--tuesday` → usage exit 2; a bare week of a week with editions → today's refusal; usage lists `--confirm`.
-- [ ] 2.2 `run-check-sent.test.ts`: after a confirm, `check-sent` for that edition prints `sent at <send_started_at>` exit 0.
-- [ ] 2.3 `run-notify-failure.test.ts`: the `edition-uncertain` mail carries the new sentence.
-- [ ] 2.4 Deliberate breaks, each red then restored, meta-check in handoff §3: write `sent_at = now` (the `send_started_at` equality row goes red); skip the week mirror (the week-row row goes red); drop the uncertain guard (the sent/unsent refusal rows go red).
-- [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 2.1 `run-send.test.ts` (temp stores): an uncertain edition → confirm line, exit 0, then `editionSendState` = `sent`, the week row `sent_at` = `send_started_at`, `unsentBefore` no longer lists it, no SMTP call (transport factory never called, no mail variables set); an unsent, sent or unknown edition → `not uncertain (state=…)`, exit 1, nothing written; an edition `uncertain` only through the week row (own `send_started_at` null, week row marker after its `built_at`) → confirmed with `sent_at` = the week row's `send_started_at`; a legacy uncertain week with no editions → week confirm line, exit 0; `--confirm` with no label or with `--tuesday` → usage exit 2; a bare week of a week with editions → today's refusal; usage lists `--confirm`. — 7c6b708
+- [x] 2.2 `run-check-sent.test.ts`: after a confirm, `check-sent` for that edition prints `sent at <send_started_at>` exit 0. — 7c6b708
+- [x] 2.3 `run-notify-failure.test.ts`: the `edition-uncertain` mail carries the new sentence. — 7c6b708
+- [x] 2.4 Deliberate breaks, each red then restored, meta-check in handoff §3: write `sent_at = now` (the `send_started_at` equality row goes red); skip the week mirror (the week-row row goes red); drop the uncertain guard (observed: the `sent` refusal row goes red; the `unsent` row stays green because the null `send_started_at` guard refuses it too, so that half is covered by the null guard, not by the state guard). — 7c6b708
+- [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — 7c6b708
 
 #### Manual
 
