@@ -1,6 +1,6 @@
 ---
 title: Human ledger — open questions, human checks and decisions to confirm
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Human ledger
@@ -227,7 +227,7 @@ updated: 2026-12-03
 | H-218 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 8ef4b069c9a9 | 2026-11-29-newsletter-signup: - **Fix**: none now; `[human-review]` decision and `[human]` row 6.14. Would change: the owner wanting „Usunięto” |
 | H-219 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 38365e8a3f2b | 2026-11-29-newsletter-signup: - **Decision**: ACCEPTED — `[human-review]` |
 | H-220 | VERIFIED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | b2ee5948630f | 2026-11-29-newsletter-signup: 5.10 [human] Owner copies the new pull script to the home device before enabling the people backup (runbook § 17): on the Mac `scp deploy/home/ai-dige… |
-| H-221 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | a0620c5a9af6 | 2026-11-29-newsletter-signup: 5.11 [human] Owner enables the people backup after the Pi copy: on the server as root `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-… |
+| H-221 | open | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | a0620c5a9af6 | 2026-11-29-newsletter-signup: 5.11 [human] Owner enables the people backup after the Pi copy: on the server as root `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-… |
 | H-222 | VERIFIED | HUMAN-ROW | S-08 | 2026-11-29 | 2 | 0 | fb3e79e2e4a1 | 2026-11-29-newsletter-signup: 6.12 [human] First real sign-up checked in production after the ship: a sign-up from the public landing gets the mail, the confirm button confirms, `/… |
 | H-223 | LESSON | PROPOSAL | none | 2026-11-29 | 1 | 0 | 24d1470400fa | runs/2026-11-28-m3/orchestration-notes.md: - S-05 ship: agent ticked CI row 4.5 ('128 passed') on '127 passed + 1 flaky' (retry). Accepted, listed under decisions worth a second look; the chat-… |
 | H-224 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 335037cfc1b0 | 2026-11-26-summarise-failure-visibility: 2.6 [human] Owner accepts the item-hold rule: a stopped batch spends no attempt; an item failure is counted at a natural end even when nothing passed |
@@ -336,12 +336,16 @@ updated: 2026-12-03
 | H-327 | CONFIRMED | DECISION | S-08 | 2026-12-02 | 1 | 0 | roadmap-q4 | roadmap Open Question 4: subscriber list ceiling and pause between mails to the list |
 | H-328 | REVERSED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 62381ffc6079 | 2026-12-02-newsletter-delivery: 2.6 [human] subscriber footer copy, subject, edition body unchanged incl. owner-facing sections; decisions 3, 5, 6 |
 | H-329 | CONFIRMED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 2bb9dd9a5746 | 2026-12-02-newsletter-delivery: 4.7 [human] failure-mail intro for ai-digest-newsletter.service; decisions 1 and 2 |
-| H-330 | open | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | dfebdf77a666 | 2026-12-02-newsletter-delivery: 4.8 [human] people backup before the first real list send (= H-221) |
+| H-330 | open | HUMAN-ROW | none | 2026-12-03 | 2 | 0 | dfebdf77a666 | 2026-12-02-newsletter-delivery: 4.8 [human] people backup before the first real list send (= H-221) |
 | H-331 | open | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | f36af3d92a34 | 2026-12-02-newsletter-delivery: 4.9 [human] first list send with a confirmed subscriber observed |
 | H-332 | CONFIRMED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 72de4ac97118 | 2026-12-02-origin-mismatch-threshold: 2.7 [human] clause O text; confirm/unsubscribe counted with no honeypot damping |
 | H-333 | VERIFIED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 28d20275a2ac | 2026-12-02-origin-mismatch-threshold: 2.8 [human] first daily line after the reinstall: fourteen fields, no portal-errors below 3 |
 | H-334 | CONFIRMED | QUESTION | none | 2026-12-03 | 1 | 0 | 96e7320bb616 | 2026-12-02-newsletter-delivery handoff: action-skew.spec.ts:27 flaky under #155 |
 | H-335 | CONFIRMED | DECISION | none | 2026-12-03 | 1 | 0 | audit-157 | audit PR #157 (OB-419 high, OB-420 medium, OB-421 low): merge and fix now |
+| H-336 | CONFIRMED | HUMAN-ROW | none | 2026-12-04 | 1 | 0 | 3bd25b41ac4a | 2026-12-03-newsletter-delivery-audit-fixes: 1.8 [human] `FRIDAY_SENTENCE["newsletter-start"]` and decision 1 (a failed list start alarms) |
+| H-337 | VERIFIED | HUMAN-ROW | none | 2026-12-04 | 1 | 0 | b7ba84cdf1ad | 2026-12-03-newsletter-delivery-audit-fixes: 3.9 [human] reinstall after the deploy |
+| H-338 | VERIFIED | HUMAN-ROW | none | 2026-12-04 | 1 | 0 | 73eb33b76013 | 2026-12-03-newsletter-delivery-audit-fixes: 3.10 [human] first Friday list lines after the reinstall |
+| H-339 | CONFIRMED | DECISION | none | 2026-12-04 | 1 | 0 | audit-160 | audit PR #160 (OB-426 medium + 6 low): merge, findings to the next batched fix |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -866,3 +870,22 @@ updated: 2026-12-03
 ### H-335 — audit PR #157
 - Answer: merge #157 and run the fix slice now, before the first confirmed subscriber (recommended option): OB-419, OB-420, OB-421 plus follow-up 5 and, if simple, #155
 - Outcome: CONFIRMED — next run `fix:newsletter-delivery-audit-fixes`
+
+## Session 2026-12-04 (Step 6 after run 2026-12-03-newsletter-audit-fixes)
+
+### H-336 — the `newsletter-start` alarm (newsletter-delivery-audit-fixes 1.8)
+- Asked: a failed start of `ai-digest-newsletter.service` now ends the Friday/Tuesday run with exit 1 and the alarm mail (reversing the S-08 rule „the list outcome never touches the alert”), with the sentence of `FRIDAY_SENTENCE["newsletter-start"]`
+- Answer: rule and sentence accepted as written (recommended option)
+- Outcome: CONFIRMED — row 1.8 ticked; the DESIGN-GAP decisions of that change (change.md, plan-brief.md, research.md, handoff.md) are covered by this answer
+
+### H-337, H-338 — done with evidence (newsletter-delivery-audit-fixes 3.9, 3.10)
+- Evidence: reinstall in run 2026-12-03 (deploy/ tree 48c4e04a3540, exit 0, prod-verify 0); `ssh ad-ops runs` 2026-12-04T05:00:06Z `run: mode=friday newsletter=started` before `alert=no`, 05:00:09Z `run: mode=newsletter skipped reason=no_subscribers` exit=0, the same at 06:30Z; no `result=none`
+- Outcome: VERIFIED — rows 3.9 and 3.10 ticked
+
+### H-339 — audit PR #160
+- Answer: merge #160; OB-426 (medium) and OB-427…OB-432 (low) wait for the next batched audit fix with OB-416/417/418/424 (recommended option)
+- Outcome: CONFIRMED
+
+### H-221, H-330 — people backup
+- Evidence: `ssh ad-ops status` 2026-12-04 15:41 CET `backup_people=disabled`; the enable file is not on the server yet
+- Outcome: open — maintainer task, unchanged command: `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-people`
