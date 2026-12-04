@@ -657,5 +657,16 @@ describe("one-click answers and the via= word (OB-420)", () => {
     expect(logged).toContain("portal: newsletter_unsubscribe=ok reason=no_one_click_field via=one_click");
   });
 
+  it("a store reason and the missing field share one reason= word", async () => {
+    const noField = new Request("http://127.0.0.1:3100/api/newsletter/unsubscribe?token=t", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "token=t",
+    });
+    const ops = { unsubscribeSubscription: (_e: unknown, _t: string, o: { onReason?: (r: string) => void }) => (o.onReason?.("no_store"), "unknown" as const) };
+    await handleDoor("unsubscribe", noField, deps({ ops: ops as never }));
+    expect(logged).toContain("portal: newsletter_unsubscribe=unknown reason=no_store+no_one_click_field via=one_click");
+  });
+
 });
 

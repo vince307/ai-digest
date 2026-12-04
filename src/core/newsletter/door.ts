@@ -214,8 +214,9 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
     doorLog(kind, "refused", "window", via);
     return answer(429);
   }
-  // A query token the body does not back with the marker field is named; the answer stays the page's (OB-429).
-  const named = queryToken !== null && !oneClick ? [reason, "no_one_click_field"].filter(Boolean).join(" reason=") : reason;
+  // A query token the body does not back with the marker field is named (joined with a store reason by `+`, so the line keeps one
+  // `reason=` word); the answer stays the page's (OB-429).
+  const named = queryToken !== null && !oneClick ? [reason, "no_one_click_field"].filter(Boolean).join("+") : reason;
   doorLog(kind, result, named, via);
   // A one-click that hit a busy or failed store is retryable by the provider only on a 5xx; every other result is final (OB-420).
   if (oneClick) return result === "busy" || result === "failed" ? answer(503) : answer(200);

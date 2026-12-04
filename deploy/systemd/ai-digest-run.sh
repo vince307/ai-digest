@@ -1784,8 +1784,8 @@ check_previous() {
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
 # = 580 s, plus the landing `docker exec` (timeout 15) = 595 s, plus the `newsletter check` step (timeout 30 + kill-after 30)
-# = 655 s; the image inspect/rm and systemctl calls fill the last 125 s of the unit's TimeoutStartSec=13min (780 s); the
-# served-URL `docker exec` (timeout 15) makes it 670 s; keep that sum when changing any number.
+# = 655 s, plus the served-URL `docker exec` (timeout 15) = 670 s; the image inspect/rm and systemctl calls fill the last
+# 110 s of the unit's TimeoutStartSec=13min (780 s); keep that sum when changing any number.
 mode_check() {
   local wd backup_enabled deploy_rc=0 worst_before
   PORTAL_LANDING=none
