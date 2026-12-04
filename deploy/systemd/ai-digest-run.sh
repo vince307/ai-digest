@@ -152,6 +152,11 @@ NEWSLETTER_OUTCOME=""
 # Copies of deploy/engine-line-fixtures.ts NEWSLETTER_USAGE_PREDATES, NEWSLETTER_SEND_ERE and NEWSLETTER_OUTCOME_ERE (a test keeps them equal).
 NEWSLETTER_USAGE_PREDATES='usage: newsletter counts | remove <address> | prune'
 NEWSLETTER_OUTCOME_ERE='^newsletter: send (skipped|refused) reason=([a-z_]{1,20})( |$)'
+# Copies of deploy/engine-line-fixtures.ts NEWSLETTER_CHECK_ERE and NEWSLETTER_CHECK_PREDATES_ERE (a test keeps them equal): the
+# 09:15 check's `newsletter check` result line and the usage text of an image that has `send` but not `check`.
+NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$'
+NEWSLETTER_CHECK_PREDATES_ERE='^usage: newsletter counts \| remove <address> \| prune( \| send)?$'
+NEWSLETTER_CHECK=unknown
 NEWSLETTER_SEND_ERE='^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$'
 LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
@@ -492,7 +497,7 @@ step() {
     friday_alerts "$name"
   fi
   if [[ "$MODE" == check ]]; then
-    check_alerts
+    check_alerts "$name"
   fi
   if [[ "$MODE" == manual ]]; then
     manual_log "$OUT_FILE" "$rc"
@@ -721,11 +726,27 @@ daily_alerts() {
   esac
 }
 
-# check_alerts: sets CHECK_ORPHANED=yes when the captured `check-sent` output carries the orphan suffix (`sent at <ts> by=week
-# orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7). Called inside `step` for the check
-# mode (the capture file does not outlive it); mode_check and check_previous read the flag right after their step.
+# check_alerts <step>: reads the captured output of one check step (called inside `step`; the capture file does not outlive
+# it). For `check-sent` it sets CHECK_ORPHANED=yes when the output carries the orphan suffix (`sent at <ts> by=week
+# orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7); mode_check and check_previous read
+# the flag right after their step. For `newsletter-check` it sets NEWSLETTER_CHECK to ok|missing|skipped (the engine's result
+# line), predates (the previous image's usage text with exit 2), busy|unavailable (the engine's store line) or unknown.
 CHECK_ORPHANED=no
 check_alerts() {
+  if [[ "${1:-}" == newsletter-check ]]; then
+    local nl
+    NEWSLETTER_CHECK=unknown
+    nl="$(grep -E "$NEWSLETTER_CHECK_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_CHECK_ERE ]]; then
+      NEWSLETTER_CHECK="${BASH_REMATCH[2]}"
+    elif ((LAST_RC == 2)) && grep -qE "$NEWSLETTER_CHECK_PREDATES_ERE" "$OUT_FILE"; then
+      NEWSLETTER_CHECK=predates
+    else
+      nl="$(sed -nE 's/^newsletter: check store=(busy|unavailable) db=(editions|newsletter|sends)( \| .*)?$/\1/p' "$OUT_FILE" | tail -n 1 || true)"
+      if [[ "$nl" == busy || "$nl" == unavailable ]]; then NEWSLETTER_CHECK="$nl"; fi
+    fi
+    return 0
+  fi
   CHECK_ORPHANED=no
   if grep -qE '^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]' "$OUT_FILE"; then
     CHECK_ORPHANED=yes
@@ -1645,10 +1666,11 @@ check_previous() {
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
-# = 580 s, plus the landing `docker exec` (timeout 15) = 595 s; the image inspect/rm and systemctl calls fill the last
-# 65 s of the unit's TimeoutStartSec=11min (660 s); keep that sum when changing any number.
+# = 580 s, plus the landing `docker exec` (timeout 15) = 595 s, plus the `newsletter check` step (timeout 30 + kill-after 30)
+# = 655 s; the image inspect/rm and systemctl calls fill the last 125 s of the unit's TimeoutStartSec=13min (780 s); the
+# served-URL `docker exec` of phase 4 (timeout 15) will make it 670 s; keep that sum when changing any number.
 mode_check() {
-  local wd backup_enabled deploy_rc=0
+  local wd backup_enabled deploy_rc=0 worst_before
   PORTAL_LANDING=none
   PORTAL_READY=unknown
   PORTAL_ENGINE_DB=unknown
@@ -1733,6 +1755,14 @@ mode_check() {
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed
+  # OB-426: did the latest sent edition reach the list? The step's own exit is a signal, never a fault of the check: WORST is
+  # saved and restored around it, so only the reason newsletter-missing (through RUN_REASONS) can raise the exit. A previous
+  # image (`predates`), a busy or unreadable store and a timeout read as notices.
+  worst_before="$WORST"
+  step newsletter-check no no 30 newsletter check
+  WORST="$worst_before"
+  echo "run: mode=check newsletter_check=$NEWSLETTER_CHECK"
+  if [[ "$NEWSLETTER_CHECK" == missing ]]; then check_fail newsletter-missing; fi
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7)

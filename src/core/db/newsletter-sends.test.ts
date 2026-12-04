@@ -7,8 +7,11 @@ import {
   createDeliveryStore,
   newsletterSendsDbPath,
   openNewsletterSendsWriter,
+  deliveryRowCount,
   subscriberKey,
+  withNewsletterSendsRead,
 } from "./newsletter-sends";
+import { clearReadOnlyHandles } from "./read-only";
 
 let root: string;
 const T0 = new Date("2026-12-04T05:00:00.000Z");
@@ -97,5 +100,36 @@ describe("prune", () => {
     expect(s.prune(T0)).toBe(1);
     expect(state("2026-W40-5", K1)).toBeUndefined();
     expect(state("2026-W48-5", K2)).toBe("started");
+  });
+});
+
+describe("withNewsletterSendsRead", () => {
+  it("answers none for an absent file and leaves it absent", () => {
+    expect(withNewsletterSendsRead(root, () => 1)).toEqual({ ok: false, state: "none" });
+    expect(existsSync(newsletterSendsDbPath(root))).toBe(false);
+  });
+
+  it("counts the rows of one edition on a populated store and cannot write", () => {
+    const s = store();
+    s.begin(ED, K1, T0);
+    s.begin(ED, K2, T0);
+    s.begin("2026-W50-2", K1, T0);
+    closeNewsletterSendsDbs();
+    const r = withNewsletterSendsRead(root, (db) => {
+      expect(() => db.prepare("DELETE FROM deliveries").run()).toThrow();
+      return [deliveryRowCount(db, ED), deliveryRowCount(db, "2026-W51-5")];
+    });
+    expect(r).toEqual({ ok: true, value: [2, 0] });
+    clearReadOnlyHandles();
+  });
+
+  it("a busy fault carries its code", () => {
+    store();
+    closeNewsletterSendsDbs();
+    const r = withNewsletterSendsRead(root, () => {
+      throw Object.assign(new Error("locked"), { code: "SQLITE_BUSY" });
+    });
+    expect(r).toEqual({ ok: false, state: "busy", code: "SQLITE_BUSY" });
+    clearReadOnlyHandles();
   });
 });

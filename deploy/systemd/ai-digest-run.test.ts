@@ -20,7 +20,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
 import { runBackup } from "../../src/core/run-backup";
-import { FRIDAY_SENTENCE } from "../../src/core/run-notify-failure";
+import { CHECK_SENTENCE, FRIDAY_SENTENCE } from "../../src/core/run-notify-failure";
 import {
   ID_EXAMPLE,
   LOG_MAX_BYTES,
@@ -62,6 +62,8 @@ import {
   NEWSLETTER_SEND_ERE,
   NEWSLETTER_OUTCOME_ERE,
   NEWSLETTER_USAGE_PREDATES,
+  NEWSLETTER_CHECK_ERE,
+  NEWSLETTER_CHECK_PREDATES_ERE,
 } from "../engine-line-fixtures";
 import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -606,7 +608,7 @@ describe("ai-digest-run check", () => {
   it("prints the two timer lines, runs check-sent without a secrets env-file, exit = its exit", () => {
     writeStamp(1);
     const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: mode=check timer=ai-digest-daily.timer enabled=disabled active=inactive");
     expect(r.out).toContain("run: mode=check timer=ai-digest-friday.timer enabled=disabled active=inactive");
@@ -620,7 +622,7 @@ describe("ai-digest-run check", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("run: mode=check daily_ok=27h\n");
     expect(r.out).not.toContain("stale");
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("stamp 49 h old is stale: line says stale, exit 1, check-sent still runs", () => {
@@ -628,7 +630,7 @@ describe("ai-digest-run check", () => {
     const r = wrap(["check"], base);
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: mode=check daily_ok=49h stale\n");
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("stamp exactly 48 h old is not yet stale", () => {
@@ -736,7 +738,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     expect(r.out).not.toContain("pull_ok");
     expect(r.out).not.toContain("timer=ai-digest-backup.timer");
     expect(r.log).toContain("SYSTEMCTL is-enabled ai-digest-backup.timer");
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("timer enabled, both stamps fresh: its timer line, backup_ok and pull_ok lines, exit 0", () => {
@@ -765,7 +767,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     const b = wrap(["check"], on);
     expect(b.code).toBe(1);
     expect(b.out).toContain(`run: mode=check ${which}_ok=${stale}h stale\n`);
-    expect(b.steps).toEqual(["check-sent"]);
+    expect(b.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("a missing stamp is `missing`, exit 1 (each of the two)", () => {
@@ -2543,7 +2545,7 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
     freshDaily();
     const c = wrap(["check"], base);
     expect(flagValues(argv(c), "--mode")).toEqual(["check"]);
-    expect(flagValues(argv(c), "--step").map((x) => x.split(":")[0])).toEqual(["check-sent"]);
+    expect(flagValues(argv(c), "--step").map((x) => x.split(":")[0])).toEqual(["newsletter-check", "check-sent"]);
     expect(outLines(c).slice(-2)).toEqual(["run: mode=check record=ok", "run: mode=check exit=0"]);
     mkdirSync(join(appDir, "backups"), { recursive: true });
     const b = wrap(["backup"], base);
@@ -4249,6 +4251,57 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
       });
     });
 
+    describe("the newsletter check (OB-426)", () => {
+      const LINE = (result: string, extra = "") => `newsletter: check edition=2026-W49-5 confirmed=2 rows=${result === "ok" ? 2 : 0} result=${result}${extra}\n`;
+      const nl = (out: string, exit: string) => wrap(["check"], env({ STUB_OUT_newsletter: out, STUB_EXIT_newsletter: exit }));
+
+      it("missing: the check line, the reason newsletter-missing, exit >= 1", () => {
+        const r = nl(LINE("missing"), "1");
+        expect(r.out).toContain("run: mode=check newsletter_check=missing\n");
+        expect(endLine(r)).toBe("run: mode=check alert=yes reasons=newsletter-missing");
+        expect(r.code).toBeGreaterThanOrEqual(1);
+      });
+
+      it.each([
+        ["ok", LINE("ok"), "0"],
+        ["skipped", "newsletter: check edition=none confirmed=0 rows=0 result=skipped reason=no_edition\n", "0"],
+        ["predates", "usage: newsletter counts | remove <address> | prune | send\n", "2"],
+        ["busy", "newsletter: check store=busy db=newsletter | SQLITE_BUSY\n", "2"],
+        ["unavailable", "newsletter: check store=unavailable db=editions | SQLITE_NOTADB\n", "2"],
+        ["unknown", "", "124"],
+        ["unknown", "garbage\n", "0"],
+      ])("%s: no reason, the step's exit never reaches the check's alarm or exit", (word, out, exit) => {
+        const r = nl(out, exit);
+        expect(r.out).toContain(`run: mode=check newsletter_check=${word}\n`);
+        expect(endLine(r)).toBe("run: mode=check alert=no");
+        expect(r.code).toBe(0);
+        expect(r.out).toContain("run: mode=check exit=0");
+      });
+
+      it("the previous-previous image's usage text (no send) is predates too", () => {
+        const r = nl(`${NEWSLETTER_USAGE_PREDATES}\n`, "2");
+        expect(r.out).toContain("run: mode=check newsletter_check=predates\n");
+        expect(endLine(r)).toBe("run: mode=check alert=no");
+      });
+
+      it("is called without an env file, and next to another reason it adds nothing", () => {
+        const r = nl(LINE("ok"), "0");
+        const line = r.runs.find((l) => l.includes(" --name ai-digest-run-newsletter-check "));
+        expect(line).toContain(`${IMAGE}:${SHA} newsletter check`);
+        expect(line).not.toContain("--env-file");
+        put(join(appDir, "last-daily-ok"), 60);
+        expect(endLine(nl(LINE("ok"), "0"))).toBe("run: mode=check alert=yes reasons=daily-stamp");
+      });
+
+      it("the wrapper's EREs equal the fixtures and the engine's lines match them", () => {
+        const sh = readFileSync(WRAPPER, "utf8");
+        expect(sh).toContain(`NEWSLETTER_CHECK_ERE='${NEWSLETTER_CHECK_ERE}'`);
+        expect(sh).toContain(`NEWSLETTER_CHECK_PREDATES_ERE='${NEWSLETTER_CHECK_PREDATES_ERE}'`);
+        expect(new RegExp(NEWSLETTER_CHECK_ERE).test(LINE("missing").trim())).toBe(true);
+        expect(new RegExp(NEWSLETTER_CHECK_ERE).test(NEWSLETTER_SEND_COUNTS_SAMPLE)).toBe(false);
+      });
+    });
+
     it("lock busy: no reasons line", () => {
       const r = wrap(["check"], env({ STUB_FLOCK_EXIT: "1" }));
       expect(r.code).toBe(3);
@@ -4256,6 +4309,8 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
     });
   });
 });
+
+const NEWSLETTER_SEND_COUNTS_SAMPLE = "newsletter: send edition=2026-W49-5 subscribers=2 sent=2 rejected=0 uncertain=0 held=0 gone=0 left=0";
 
 describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, summarise-exhausted, digest-skipped)", () => {
   const NOW = 1700000000;
@@ -4593,5 +4648,12 @@ describe("ai-digest-run: Friday outcome reasons (audit-m3-fixes p6, OB-376 OB-37
     const EXCLUDED = ["stamp-failed"];
     for (const w of EXCLUDED) words.delete(w);
     expect([...words].sort()).toEqual(Object.keys(FRIDAY_SENTENCE).sort());
+  });
+
+  it("every CHECK_SENTENCE key is a literal check_fail word of mode_check, check_alerts or a helper they call", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    const body = (name: string) => new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, "m").exec(sh)![0];
+    const words = new Set([...(body("mode_check") + body("check_alerts") + body("check_previous")).matchAll(/check_fail "?([a-z-]+)/g)].map((m) => m[1]!));
+    for (const k of Object.keys(CHECK_SENTENCE)) expect(words.has(k), k).toBe(true);
   });
 });

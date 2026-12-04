@@ -54,7 +54,7 @@ describe("migration", () => {
     const raw = new Database(editionsDbPath(root));
     raw.pragma("user_version = 2");
     raw.close();
-    expect(withEditionsRead(env, () => 1)).toEqual({ ok: false, state: "unavailable" });
+    expect(withEditionsRead(env, () => 1)).toEqual({ ok: false, state: "unavailable", code: "DB_TOO_NEW" });
   });
 });
 

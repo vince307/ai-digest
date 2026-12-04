@@ -176,6 +176,11 @@ export function confirmedSubscribers(db: Db): { address: string; unsubscribeToke
   );
 }
 
+/** Confirmed subscribers whose confirmation is at or before `atIso` (an ISO timestamp): the list an edition sent at that moment could reach. */
+export function confirmedCountAtOrBefore(db: Db, atIso: string): number {
+  return (db.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE state = 'confirmed' AND confirmed_at <= ?").get(atIso) as { n: number }).n;
+}
+
 /** Whether this unsubscribe token still belongs to a confirmed row (re-checked before each list mail). */
 export function isConfirmed(db: Db, unsubscribeToken: string): boolean {
   return db.prepare("SELECT 1 FROM subscribers WHERE unsubscribe_token = ? AND state = 'confirmed'").get(unsubscribeToken) !== undefined;

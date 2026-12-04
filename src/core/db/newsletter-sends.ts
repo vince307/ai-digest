@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
 import { openDatabase, type Db } from "./open";
+import { readOnlyHandle, withReadPass } from "./read-only";
 
 export const newsletterSendsMigrationsDir = join(dirname(fileURLToPath(import.meta.url)), "newsletter-sends-migrations");
 
@@ -68,4 +70,21 @@ export function createDeliveryStore(db: Db): DeliveryStore {
       return db.prepare("DELETE FROM deliveries WHERE started_at < ?").run(iso(new Date(now.getTime() - RETAIN_MS))).changes;
     },
   };
+}
+
+export type NewsletterSendsRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable"; code?: string };
+
+/** One read-only pass over an existing `newsletter-sends.db`: absent is `none`, busy `busy`, any other fault `unavailable`. Never creates or migrates. */
+export function withNewsletterSendsRead<T>(root: string, fn: (db: Db) => T): NewsletterSendsRead<T> {
+  const path = newsletterSendsDbPath(root);
+  if (!existsSync(path)) return { ok: false, state: "none" };
+  const handle = readOnlyHandle(path, newsletterSendsMigrationsDir);
+  if (!handle.ok) return { ok: false, state: handle.state, code: handle.code };
+  const pass = withReadPass(handle, fn, { head: "newsletter_sends_db=error" });
+  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state, code: pass.code };
+}
+
+/** Rows of one edition in `deliveries`. */
+export function deliveryRowCount(db: Db, edition: string): number {
+  return (db.prepare("SELECT COUNT(*) AS n FROM deliveries WHERE edition = ?").get(edition) as { n: number }).n;
 }
