@@ -1,10 +1,10 @@
 ---
 change_id: demo-account
 title: Konto demo — samodzielne wejście linkiem, podgląd portalu tylko do odczytu i próbka wydania
-status: impl_reviewed
+status: archived
 created: 2026-12-04
 updated: 2026-12-04
-archived_at: null
+archived_at: 2026-12-04T23:00:52Z
 ---
 
 ## Notes
