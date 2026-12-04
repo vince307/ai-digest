@@ -143,7 +143,7 @@ describe("unit files", () => {
     expect(values(read("ai-digest-daily.service"), "TimeoutStartSec")).toEqual(["3h"]);
     expect(values(read("ai-digest-friday.service"), "TimeoutStartSec")).toEqual(["2h"]);
     expect(values(read("ai-digest-tuesday.service"), "TimeoutStartSec")).toEqual(["2h"]);
-    expect(values(read("ai-digest-check.service"), "TimeoutStartSec")).toEqual(["11min"]);
+    expect(values(read("ai-digest-check.service"), "TimeoutStartSec")).toEqual(["13min"]);
     expect(values(read("ai-digest-alert@.service"), "TimeoutStartSec")).toEqual(["10min"]);
   });
 

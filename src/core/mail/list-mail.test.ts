@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { composeDigestMail } from "./compose";
-import { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE } from "../digest/render";
+import { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE, renderDigest } from "../digest/render";
+import type { DigestEntry } from "../db/digests";
 import { composeListMail } from "./list-mail";
 
 const MD = "# AI Digest W49\n\n3 nowych · 2 warto obejrzeć · 1 pomiń\n\n### Film\n\nTreść.\n";
@@ -84,5 +85,56 @@ describe("composeListMail owner-only sections", () => {
     expect(base.endsWith("\n")).toBe(true);
     expect(base.endsWith("\n\n")).toBe(false);
     expect(owner(md(WATCH, SKIP)).text).toBe(m.text.slice(0, owner(md(WATCH, SKIP)).text.length));
+  });
+});
+
+describe("composeListMail over real renderDigest output (OB-432)", () => {
+  const entry = (id: string, over: Partial<DigestEntry>): DigestEntry => ({
+    id,
+    title: `Tytuł ${id}`,
+    url: `https://www.youtube.com/watch?v=${id}`,
+    publishedAt: "2026-11-05T10:00:00Z",
+    durationSec: 1440,
+    sourceId: "UC1",
+    section: "summary",
+    verdict: "watch",
+    summary: {
+      ok: true,
+      summary: {
+        tldr: "Krótko o agentach.",
+        whats_new: ["a"],
+        for_whom: "Dla devów.",
+        verdict: "watch",
+        verdict_reason: "Warto.",
+        highlights: [],
+        tags: [],
+      },
+    },
+    summaryFailed: false,
+    textComplete: null,
+    ...over,
+  });
+
+  it("strips the owner sections the renderer really emits and keeps the rest", () => {
+    const { text } = renderDigest({
+      week: 49,
+      buildDate: new Date("2026-12-04T05:00:00Z"),
+      entries: [
+        entry("w1", {}),
+        entry("n1", { title: "Bez napisów", section: "no_transcript", verdict: null, summary: null, durationSec: null }),
+      ],
+      labels: new Map([["UC1", "@Kanał"]]),
+      sources: [{ source: "Blog Testowy", kind: "blog", problem: "failed", since: "2026-12-01" }],
+    });
+    expect(text).toContain(`## ${NO_TRANSCRIPT_TITLE}`);
+    expect(text).toContain(`## ${SOURCES_FAILING_TITLE}`);
+    const m = composeListMail({ week: "2026-W49", slot: 5, markdown: text, publicUrl: URL, unsubscribeToken: TOKEN });
+    for (const part of [m.text, m.html]) {
+      expect(part).not.toContain("Bez transkryptu");
+      expect(part).not.toContain("Źródła z błędami");
+      expect(part).not.toContain("Bez napisów");
+      expect(part).not.toContain("Blog Testowy");
+      expect(part).toContain("Krótko o agentach.");
+    }
   });
 });

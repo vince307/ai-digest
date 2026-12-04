@@ -21,7 +21,7 @@ export interface EditionRow {
   sendStartedAt: string | null;
   sentAt: string | null;
 }
-export type EditionsRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable" };
+export type EditionsRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable"; code?: string };
 
 export interface EditionStore {
   edition(label: string): EditionRow | undefined;
@@ -73,9 +73,9 @@ export function withEditionsRead<T>(env: Env, fn: (db: Db) => T): EditionsRead<T
   const path = editionsDbPath(root);
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, editionsMigrationsDir, { env });
-  if (!handle.ok) return { ok: false, state: handle.state };
+  if (!handle.ok) return { ok: false, state: handle.state, code: handle.code };
   const pass = withReadPass(handle, fn, { head: "editions_db=error" });
-  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
+  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state, code: pass.code };
 }
 
 interface Row {

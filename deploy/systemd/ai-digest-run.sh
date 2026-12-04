@@ -67,7 +67,7 @@
 # docker --env-file; the proxy value reaches only the transcripts container, through a root-only temporary --env-file
 # written with bash builtins; neither is ever an argument or printed. No step ever gets --force or a week label.
 # Tests: AI_DIGEST_RUN_DRY_RUN=1 (no root check, owner check = invoking user, no chown), AI_DIGEST_RUN_APP_DIR,
-# AI_DIGEST_RUN_PULL_STAMP (dry-run only, the pull stamp path) and AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
+# AI_DIGEST_RUN_PULL_STAMP (dry-run only, the pull stamp path), AI_DIGEST_RUN_CADDY_SITE and AI_DIGEST_RUN_CADDY_DROPIN (dry-run only, the served-URL check files) and AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
 set -euf -o pipefail
 
 APP_DIR="${AI_DIGEST_RUN_APP_DIR:-/opt/ai-digest}"
@@ -75,6 +75,12 @@ DRY_RUN="${AI_DIGEST_RUN_DRY_RUN:-0}"
 PULL_STAMP="/var/lib/ad-backup/last-pull"
 if [[ "$DRY_RUN" == 1 && -n "${AI_DIGEST_RUN_PULL_STAMP:-}" ]]; then
   PULL_STAMP="$AI_DIGEST_RUN_PULL_STAMP"
+fi
+CADDY_SITE_FILE="/etc/caddy/sites/ai-digest-portal.caddy"
+CADDY_DROPIN="/etc/systemd/system/caddy.service.d/ai-digest-portal.conf"
+if [[ "$DRY_RUN" == 1 ]]; then
+  CADDY_SITE_FILE="${AI_DIGEST_RUN_CADDY_SITE:-$CADDY_SITE_FILE}"
+  CADDY_DROPIN="${AI_DIGEST_RUN_CADDY_DROPIN:-$CADDY_DROPIN}"
 fi
 IMAGE="ghcr.io/vince307/ai-digest"
 SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -149,9 +155,21 @@ BACKUP_SKIPPED=""
 NEWSLETTER_PREDATES=0
 NEWSLETTER_COUNTS=""
 NEWSLETTER_OUTCOME=""
+NEWSLETTER_STARTED=0
+NEWSLETTER_DEAD=0
+NEWSLETTER_STORE=""
 # Copies of deploy/engine-line-fixtures.ts NEWSLETTER_USAGE_PREDATES, NEWSLETTER_SEND_ERE and NEWSLETTER_OUTCOME_ERE (a test keeps them equal).
 NEWSLETTER_USAGE_PREDATES='usage: newsletter counts | remove <address> | prune'
 NEWSLETTER_OUTCOME_ERE='^newsletter: send (skipped|refused) reason=([a-z_]{1,20})( |$)'
+# Copies of NEWSLETTER_HELD_ERE, NEWSLETTER_DEAD_ERE and NEWSLETTER_STORE_ERE (a test keeps them equal): the `detail` line.
+NEWSLETTER_HELD_ERE='^newsletter: send held edition=[0-9]{4}-W[0-9]{2}-[25] sent=[0-9]+ rejected=[0-9]+ started=([0-9]+)$'
+NEWSLETTER_DEAD_ERE='^newsletter: send dead=([0-9]+) editions=3$'
+NEWSLETTER_STORE_ERE='^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \| .*)?$'
+# Copies of deploy/engine-line-fixtures.ts NEWSLETTER_CHECK_ERE and NEWSLETTER_CHECK_PREDATES_ERE (a test keeps them equal): the
+# 09:15 check's `newsletter check` result line and the usage text of an image that has `send` but not `check`.
+NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$'
+NEWSLETTER_CHECK_PREDATES_ERE='^usage: newsletter counts \| remove <address> \| prune( \| send)?$'
+NEWSLETTER_CHECK=unknown
 NEWSLETTER_SEND_ERE='^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$'
 LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
@@ -492,7 +510,7 @@ step() {
     friday_alerts "$name"
   fi
   if [[ "$MODE" == check ]]; then
-    check_alerts
+    check_alerts "$name"
   fi
   if [[ "$MODE" == manual ]]; then
     manual_log "$OUT_FILE" "$rc"
@@ -513,6 +531,12 @@ step() {
     if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_OUTCOME_ERE ]]; then
       NEWSLETTER_OUTCOME="${BASH_REMATCH[1]} reason=${BASH_REMATCH[2]}"
     fi
+    nl="$(grep -E "$NEWSLETTER_HELD_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_HELD_ERE ]]; then NEWSLETTER_STARTED="${BASH_REMATCH[1]}"; fi
+    nl="$(grep -E "$NEWSLETTER_DEAD_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_DEAD_ERE ]]; then NEWSLETTER_DEAD="${BASH_REMATCH[1]}"; fi
+    nl="$(grep -E "$NEWSLETTER_STORE_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_STORE_ERE ]]; then NEWSLETTER_STORE="store=${BASH_REMATCH[1]} db=${BASH_REMATCH[2]}"; fi
   fi
   rm -f "$OUT_FILE"
   OUT_FILE=""
@@ -721,11 +745,27 @@ daily_alerts() {
   esac
 }
 
-# check_alerts: sets CHECK_ORPHANED=yes when the captured `check-sent` output carries the orphan suffix (`sent at <ts> by=week
-# orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7). Called inside `step` for the check
-# mode (the capture file does not outlive it); mode_check and check_previous read the flag right after their step.
+# check_alerts <step>: reads the captured output of one check step (called inside `step`; the capture file does not outlive
+# it). For `check-sent` it sets CHECK_ORPHANED=yes when the output carries the orphan suffix (`sent at <ts> by=week
+# orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7); mode_check and check_previous read
+# the flag right after their step. For `newsletter-check` it sets NEWSLETTER_CHECK to ok|missing|skipped (the engine's result
+# line), predates (the previous image's usage text with exit 2), busy|unavailable (the engine's store line) or unknown.
 CHECK_ORPHANED=no
 check_alerts() {
+  if [[ "${1:-}" == newsletter-check ]]; then
+    local nl
+    NEWSLETTER_CHECK=unknown
+    nl="$(grep -E "$NEWSLETTER_CHECK_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_CHECK_ERE ]]; then
+      NEWSLETTER_CHECK="${BASH_REMATCH[2]}"
+    elif ((LAST_RC == 2)) && grep -qE "$NEWSLETTER_CHECK_PREDATES_ERE" "$OUT_FILE"; then
+      NEWSLETTER_CHECK=predates
+    else
+      nl="$(sed -nE 's/^newsletter: check store=(busy|unavailable) db=(editions|newsletter|sends)( \| .*)?$/\1/p' "$OUT_FILE" | tail -n 1 || true)"
+      if [[ "$nl" == busy || "$nl" == unavailable ]]; then NEWSLETTER_CHECK="$nl"; fi
+    fi
+    return 0
+  fi
   CHECK_ORPHANED=no
   if grep -qE '^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]' "$OUT_FILE"; then
     CHECK_ORPHANED=yes
@@ -871,7 +911,7 @@ PORTAL_RESTARTS_MAX=1
 PORTAL_OOM_MAX=1
 # audit-m3-fixes, audit-s09-fixes: a lost visitor request (failed or busy unsubscribe, failed or uncertain tester request) is counted on its own; one is enough.
 PORTAL_DOOR_FAILED_MAX=1
-# A present Origin that is not the portal's own on the four doors (cause=mismatch): a configuration fault; three per 24 h alarm (H-301).
+# A present Origin that is not the portal's own on the signup and tester doors (cause=mismatch): a configuration fault; three per 24 h alarm (H-301).
 PORTAL_ORIGIN_MISMATCH_MAX=3
 # portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
 # ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).
@@ -922,7 +962,7 @@ portal_errors_line() {
     dropped=$((dropped + 10#$v))
   done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
   door_failed="$(portal_count '^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)')"
-  origin_mismatch="$(portal_count '^portal: (newsletter_(signup|confirm|unsubscribe)|tester_request)=refused reason=origin cause=mismatch( |$)')"
+  origin_mismatch="$(portal_count '^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)')"
   echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed origin_mismatch=$origin_mismatch"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
     faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX || door_failed >= PORTAL_DOOR_FAILED_MAX || origin_mismatch >= PORTAL_ORIGIN_MISMATCH_MAX)); then
@@ -1058,6 +1098,12 @@ mode_newsletter() {
     echo "run: mode=newsletter result=none"
     WORST=1
   fi
+  # one extra line for what the counts line leaves out: held started rows, dead addresses, the faulted store (exit unchanged)
+  local detail=""
+  if ((NEWSLETTER_STARTED > 0)); then detail+=" started=$NEWSLETTER_STARTED"; fi
+  if ((NEWSLETTER_DEAD > 0)); then detail+=" dead=$NEWSLETTER_DEAD"; fi
+  if [[ -n "$NEWSLETTER_STORE" ]]; then detail+=" $NEWSLETTER_STORE"; fi
+  if [[ -n "$detail" ]]; then echo "run: mode=newsletter detail$detail"; fi
   finish "$WORST"
 }
 
@@ -1346,6 +1392,7 @@ portal_line() {
   local out en ac health img i
   unit_enabled ai-digest-portal.service
   en="$UNIT_EN"
+  PORTAL_UNIT_EN="$en"
   if [[ "$en" == unknown ]]; then
     # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the portal.
     echo "run: mode=check portal=unknown"
@@ -1399,6 +1446,7 @@ portal_line() {
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
   PORTAL_READY=unknown
+  PORTAL_ACTIVE="$ac"
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
@@ -1428,6 +1476,96 @@ portal_line() {
   fi
   # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
   [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
+}
+
+# portal_url_line (OB-416): the host of the portal's PORTAL_PUBLIC_URL must be a domain Caddy serves, else the forms, the
+# confirmations and the list mail's List-Unsubscribe link point nowhere. Prints one line from fixed words, never a host:
+# `run: mode=check portal_url=<ok|mismatch|unknown|not-enabled>[ cause=<site_file|dropin|exec|parse>]`; returns non-zero
+# only for `mismatch`. Every parse miss is `unknown`, never `mismatch` (a wrong guess must not alarm daily). The site
+# address list is the first line of the site file that is neither blank nor a comment, up to its opening `{`; the list
+# `{$AI_DIGEST_PORTAL_DOMAIN}` is read from the Environment= line of the Caddy drop-in.
+portal_url_line() {
+  local en="${PORTAL_UNIT_EN:-unknown}" ac="${PORTAL_ACTIVE:-none}"
+  local host_re='^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$'
+  # shellcheck disable=SC2016 # a regex, not an expansion
+  local placeholder_re='^\{\$AI_DIGEST_PORTAL_DOMAIN\}[[:space:]]*\{'
+  local first="" l="" head="" a="" out="" phost="" v="" served=() item="" word=mismatch
+  if [[ "$en" == unknown ]]; then return 0; fi
+  if [[ "$en" != enabled ]]; then
+    echo "run: mode=check portal_url=not-enabled"
+    return 0
+  fi
+  if [[ "$ac" != active ]]; then
+    echo "run: mode=check portal_url=unknown cause=exec"
+    return 0
+  fi
+  if [[ ! -f "$CADDY_SITE_FILE" || ! -r "$CADDY_SITE_FILE" ]]; then
+    echo "run: mode=check portal_url=unknown cause=site_file"
+    return 0
+  fi
+  while IFS= read -r l || [[ -n "$l" ]]; do
+    l="${l#"${l%%[![:space:]]*}"}"
+    if [[ -z "$l" || "${l:0:1}" == "#" ]]; then continue; fi
+    first="$l"
+    break
+  done <"$CADDY_SITE_FILE"
+  if [[ "$first" =~ $placeholder_re ]]; then
+    if [[ ! -f "$CADDY_DROPIN" || ! -r "$CADDY_DROPIN" ]]; then
+      echo "run: mode=check portal_url=unknown cause=dropin"
+      return 0
+    fi
+    v=""
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      l="${l#"${l%%[![:space:]]*}"}"
+      if [[ "$l" == Environment=* ]]; then
+        l="${l#Environment=}"
+        l="${l//\"/}"
+        if [[ "$l" == AI_DIGEST_PORTAL_DOMAIN=* ]]; then v="${l#AI_DIGEST_PORTAL_DOMAIN=}"; fi
+      fi
+    done <"$CADDY_DROPIN"
+    if [[ -z "$v" ]]; then
+      echo "run: mode=check portal_url=unknown cause=dropin"
+      return 0
+    fi
+    served=("$v")
+  else
+    if [[ -z "$first" || "$first" != *"{"* || "${first:0:1}" == "{" ]]; then
+      echo "run: mode=check portal_url=unknown cause=parse"
+      return 0
+    fi
+    head="${first%%\{*}"
+    head="${head//,/ }"
+    for a in $head; do served+=("$a"); done
+    if ((${#served[@]} == 0)); then
+      echo "run: mode=check portal_url=unknown cause=parse"
+      return 0
+    fi
+  fi
+  # Normalise every served address: lower case, optional https:// and :443 dropped; any that is not a plain host is a parse miss.
+  local norm=()
+  for item in "${served[@]}"; do
+    item="$(printf '%s' "$item" | tr '[:upper:]' '[:lower:]')"
+    item="${item#https://}"
+    item="${item%:443}"
+    if ! [[ "$item" =~ $host_re ]]; then
+      echo "run: mode=check portal_url=unknown cause=parse"
+      return 0
+    fi
+    norm+=("$item")
+  done
+  out="$(run timeout 15 docker exec ai-digest-portal node -e 'try{process.stdout.write(new URL(process.env.PORTAL_PUBLIC_URL).host)}catch(e){}' 2>/dev/null)" || out=""
+  phost="${out%%$'\n'*}"
+  phost="$(printf '%s' "${phost:0:260}" | tr '[:upper:]' '[:lower:]')"
+  phost="${phost%:443}"
+  if ! [[ "$phost" =~ $host_re ]]; then
+    echo "run: mode=check portal_url=unknown cause=exec"
+    return 0
+  fi
+  for item in "${norm[@]}"; do
+    if [[ "$item" == "$phost" ]]; then word=ok; fi
+  done
+  echo "run: mode=check portal_url=$word"
+  [[ "$word" == ok ]]
 }
 
 # portal_landing: sets `PORTAL_LANDING` (ok|predates|no_marker|shared_cache|status_<n>|unknown) from what a visitor without a
@@ -1645,10 +1783,11 @@ check_previous() {
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
-# = 580 s, plus the landing `docker exec` (timeout 15) = 595 s; the image inspect/rm and systemctl calls fill the last
-# 65 s of the unit's TimeoutStartSec=11min (660 s); keep that sum when changing any number.
+# = 580 s, plus the landing `docker exec` (timeout 15) = 595 s, plus the `newsletter check` step (timeout 30 + kill-after 30)
+# = 655 s, plus the served-URL `docker exec` (timeout 15) = 670 s; the image inspect/rm and systemctl calls fill the last
+# 110 s of the unit's TimeoutStartSec=13min (780 s); keep that sum when changing any number.
 mode_check() {
-  local wd backup_enabled deploy_rc=0
+  local wd backup_enabled deploy_rc=0 worst_before
   PORTAL_LANDING=none
   PORTAL_READY=unknown
   PORTAL_ENGINE_DB=unknown
@@ -1706,6 +1845,7 @@ mode_check() {
   fi
   manual_path_line || check_fail manual-path
   portal_line || check_fail portal
+  portal_url_line || check_fail portal-url
   # After the last systemctl reader (portal_line included): every reader sets the flag, the token is named once.
   if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   # A failing landing word is the image's; `predates` (no prerendered landing in the image) never alarms, and `unknown`
@@ -1733,6 +1873,14 @@ mode_check() {
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed
+  # OB-426: did the latest sent edition reach the list? The step's own exit is a signal, never a fault of the check: WORST is
+  # saved and restored around it, so only the reason newsletter-missing (through RUN_REASONS) can raise the exit. A previous
+  # image (`predates`), a busy or unreadable store and a timeout read as notices.
+  worst_before="$WORST"
+  step newsletter-check no no 30 newsletter check
+  WORST="$worst_before"
+  echo "run: mode=check newsletter_check=$NEWSLETTER_CHECK"
+  if [[ "$NEWSLETTER_CHECK" == missing ]]; then check_fail newsletter-missing; fi
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7)

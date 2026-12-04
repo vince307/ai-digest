@@ -145,6 +145,7 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
 
 type Kind = "confirm" | "unsubscribe";
 
+/** `via` is set only for the unsubscribe door (every line of it, refusals included) and always comes last (OB-429). */
 function doorLog(kind: Kind, word: string, reason?: string, via?: "one_click" | "page") {
   const detail = [...(reason ? [`reason=${reason}`] : []), ...(via ? [`via=${via}`] : [])].join(" ");
   portalLog(`newsletter_${kind}=${word}`, { ...(detail ? { detail } : {}), dedup: false });
@@ -173,32 +174,34 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
   // A relative Location, set directly: the standalone server's loopback origin must never leak (plan-review F3).
   const page = (state: string) => see(`/newsletter/${kind}?state=${state}`);
   const contentType = request.headers.get("content-type") ?? "";
+  // The query token alone says the provider used the header URI (RFC 8058), whatever the body carries or the refusal is.
+  const queryToken = kind === "unsubscribe" ? new URL(request.url).searchParams.get("token") : null;
+  const via = kind === "unsubscribe" ? (queryToken !== null ? "one_click" : "page") : undefined;
   const multipart = kind === "unsubscribe" && MULTIPART_TYPE.test(contentType);
   if (!FORM_TYPE.test(contentType) && !multipart) {
-    doorLog(kind, "refused", "bad_type");
+    doorLog(kind, "refused", "bad_type", via);
     return answer(415);
   }
   const text = await readBoundedBody(request, BODY_CAP);
   if (text === null) {
-    doorLog(kind, "refused", "too_large");
+    doorLog(kind, "refused", "too_large", via);
     return answer(413);
   }
   const session = readSessionConfig(env);
   if (!session.ok) {
-    doorLog(kind, "refused", "config");
+    doorLog(kind, "refused", "config", via);
     return page("error");
   }
   // A missing Origin or the literal `null` passes: the pages send `Referrer-Policy: no-referrer`, under which a native
   // form POST carries `Origin: null`. The token is the capability here (plan-review F1).
   if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: false })) {
-    doorLog(kind, "refused", `origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
+    doorLog(kind, "refused", `origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`, via);
     return answer(403);
   }
   // RFC 8058 one-click (unsubscribe only): the header URI carries the token in the query, the body the marker field.
-  const queryToken = kind === "unsubscribe" ? new URL(request.url).searchParams.get("token") : null;
   const oneClick = queryToken !== null && (await oneClickField(text, contentType, multipart));
   if (multipart && !oneClick) {
-    doorLog(kind, "refused", "bad_type");
+    doorLog(kind, "refused", "bad_type", via);
     return answer(415);
   }
   const token = oneClick ? queryToken : (new URLSearchParams(text).get("token") ?? "");
@@ -208,10 +211,13 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
   // The window counts only a token the store did not take (unknown or expired), after the store answered: a valid link
   // always works, so a flood of junk tokens can never block a real unsubscribe (PRD v4 „wypis zawsze działa”).
   if ((result === "unknown" || result === "expired") && !windowAllows("newsletter_door", now().getTime())) {
-    doorLog(kind, "refused", "window");
+    doorLog(kind, "refused", "window", via);
     return answer(429);
   }
-  doorLog(kind, result, reason, kind === "unsubscribe" ? (oneClick ? "one_click" : "page") : undefined);
+  // A query token the body does not back with the marker field is named (joined with a store reason by `+`, so the line keeps one
+  // `reason=` word); the answer stays the page's (OB-429).
+  const named = queryToken !== null && !oneClick ? [reason, "no_one_click_field"].filter(Boolean).join("+") : reason;
+  doorLog(kind, result, named, via);
   // A one-click that hit a busy or failed store is retryable by the provider only on a 5xx; every other result is final (OB-420).
   if (oneClick) return result === "busy" || result === "failed" ? answer(503) : answer(200);
   return page(STATE[kind][result]);

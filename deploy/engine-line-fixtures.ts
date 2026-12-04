@@ -100,8 +100,8 @@ export const PORTAL_ERROR_EREs = {
     "^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|newsletter_signup=failed|tester_request=(failed|uncertain)|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)",
   // a lost visitor request (a failed or busy unsubscribe, a failed or uncertain tester request): its own count and threshold, on top of `fault` (OB-345, OB-407)
   doorFailed: "^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)",
-  // a present Origin that is not the portal's own, on the four doors (OB-408, OB-412): the configuration case
-  originMismatch: "^portal: (newsletter_(signup|confirm|unsubscribe)|tester_request)=refused reason=origin cause=mismatch( |$)",
+  // a present Origin that is not the portal's own, on the two doors that require one (signup, tester; OB-408, OB-412, OB-418): the configuration case
+  originMismatch: "^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)",
   refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",
   restart: "^portal: stopped exit=[0-9]+ ",
   oom: "^portal: stopped .*oom=true( |$)",
@@ -134,8 +134,8 @@ export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: 
     previous: "send: week=2026-W47 cannot start the send: SqliteError SQLITE_BUSY",
   },
   "edition-uncertain": {
-    current: "send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46-5",
-    previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46",
+    current: "send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send --confirm 2026-W46-5 (delivered) or send 2026-W46-5 (not delivered)",
+    previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send --confirm 2026-W46 (delivered) or send 2026-W46 (not delivered)",
   },
   "edition-orphaned": {
     // the real lines of the send and the build (`run-send.ts` refuse, `run-build-digest.ts` closed state)
@@ -158,3 +158,19 @@ export const NEWSLETTER_SEND_ERE =
  * own run line says why nothing was sent (OB-423). Fixed words only; a copy in the wrapper is kept equal by a test.
  */
 export const NEWSLETTER_OUTCOME_ERE = "^newsletter: send (skipped|refused) reason=([a-z_]{1,20})( |$)";
+
+/** `newsletter send held …` (a row of an earlier run still held): the wrapper copies only `started=` (audit-batch-2026-12 phase 3). */
+export const NEWSLETTER_HELD_ERE = "^newsletter: send held edition=[0-9]{4}-W[0-9]{2}-[25] sent=[0-9]+ rejected=[0-9]+ started=([0-9]+)$";
+
+/** `newsletter send dead=<n> editions=3`: subscribers rejected three editions in a row (a signal only, OB-424). */
+export const NEWSLETTER_DEAD_ERE = "^newsletter: send dead=([0-9]+) editions=3$";
+
+/** The store line of `newsletter send` (stderr, merged by the step): which state of which store (OB-427). */
+export const NEWSLETTER_STORE_ERE = "^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \\| .*)?$";
+
+/** The one result line of `newsletter check` (the 09:15 check's question, plan audit-batch-2026-12 phase 1); a copy in the wrapper is kept equal by a test. */
+export const NEWSLETTER_CHECK_ERE =
+  "^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$";
+
+/** The usage text of an image that has `send` but not `check`: the check reads it as "image predates". */
+export const NEWSLETTER_CHECK_PREDATES_ERE = "^usage: newsletter counts \\| remove <address> \\| prune( \\| send)?$";

@@ -3,6 +3,7 @@ import { closeEditionsDbs } from "./db/editions";
 import { closeNewsletterDbs } from "./db/newsletter";
 import { closeNewsletterSendsDbs } from "./db/newsletter-sends";
 import { createTransport, type MailTransport, type TransportConfig } from "./mail/smtp";
+import { runCheck } from "./newsletter/check";
 import { deliverEdition } from "./newsletter/deliver";
 import { pruneNewsletter, removeSubscriber, subscriberCounts, type NewsletterDeps } from "./newsletter/operations";
 
@@ -23,10 +24,10 @@ export function defaultRunNewsletterDeps(root: string): RunNewsletterDeps {
   return { root, env: process.env, out: (line) => console.log(line), err: (line) => console.error(line) };
 }
 
-export const USAGE = "usage: newsletter counts | remove <address> | prune | send";
+export const USAGE = "usage: newsletter counts | remove <address> | prune | send | check";
 
 /**
- * The emergency twin of the portal's newsletter operations and the daily prune step's entry (FR-015). Output is counts
+ * The emergency twin of the portal's newsletter operations and the daily prune step's entry (FR-015); `check` is the 09:15 check's read-only question (`newsletter/check.ts`). Output is counts
  * and fixed words, never an address. Exit 0 ok, 1 `remove` not_found/invalid or a stopped `send`, 2 usage, busy store, store fault or `send` configuration.
  */
 export async function runNewsletter(deps: RunNewsletterDeps, args: string[]): Promise<number> {
@@ -78,6 +79,10 @@ export async function runNewsletter(deps: RunNewsletterDeps, args: string[]): Pr
           out: deps.out,
           err: deps.err,
         });
+      }
+      case "check": {
+        if (rest.length > 0) return usage();
+        return runCheck({ env, root: deps.root, now: deps.now ?? (() => new Date()), out: deps.out, err: deps.err });
       }
       default:
         return usage();

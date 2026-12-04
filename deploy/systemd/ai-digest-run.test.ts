@@ -20,7 +20,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
 import { runBackup } from "../../src/core/run-backup";
-import { FRIDAY_SENTENCE } from "../../src/core/run-notify-failure";
+import { CHECK_SENTENCE, FRIDAY_SENTENCE } from "../../src/core/run-notify-failure";
 import {
   ID_EXAMPLE,
   LOG_MAX_BYTES,
@@ -61,7 +61,12 @@ import {
   FRIDAY_OUTCOME_LINES,
   NEWSLETTER_SEND_ERE,
   NEWSLETTER_OUTCOME_ERE,
+  NEWSLETTER_HELD_ERE,
+  NEWSLETTER_DEAD_ERE,
+  NEWSLETTER_STORE_ERE,
   NEWSLETTER_USAGE_PREDATES,
+  NEWSLETTER_CHECK_ERE,
+  NEWSLETTER_CHECK_PREDATES_ERE,
 } from "../engine-line-fixtures";
 import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -120,6 +125,7 @@ beforeAll(() => {
       "    esac",
       "    exit 0 ;;",
       "  exec)",
+      '    if [[ "$*" == *PORTAL_PUBLIC_URL* ]]; then printf \'%s\' "${STUB_URL_OUT-portal.example}"; exit "${STUB_URL_EXIT:-0}"; fi',
       '    if [[ "$*" == *cache-control* ]]; then printf \'%s\' "${STUB_LANDING_OUT-ok}"; exit "${STUB_LANDING_EXIT:-0}"; fi',
       '    printf \'%b\' "${STUB_READY_BODY-}"',
       '    exit "${STUB_EXEC_EXIT:-0}" ;;',
@@ -246,6 +252,8 @@ function wrap(args: string[], env: Record<string, string> = {}) {
       AI_DIGEST_RUN_APP_DIR: appDir,
       AI_DIGEST_RUN_TEST_PATH: stubBin,
       AI_DIGEST_RUN_PULL_STAMP: join(dir, "pull", "last-pull"),
+      AI_DIGEST_RUN_CADDY_SITE: join(dir, "caddy", "site.caddy"),
+      AI_DIGEST_RUN_CADDY_DROPIN: join(dir, "caddy", "dropin.conf"),
       STUB_LOG: log,
       STUB_DIR: dir,
       ...env,
@@ -514,6 +522,48 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
     expect(b.out).not.toContain("result=none");
   });
 
+  it("detail line: held started rows and dead addresses join the counts run line, which stays unchanged; exit unchanged (audit-batch-2026-12 p3)", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], {
+      STUB_OUT_newsletter: `newsletter: send held edition=2026-W49-5 sent=1 rejected=0 started=2\nnewsletter: send dead=1 editions=3\n${COUNTS}\n`,
+    });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=newsletter edition=2026-W49-5 sent=2 rejected=0 uncertain=0 left=0\n");
+    expect(r.out).toContain("run: mode=newsletter detail started=2 dead=1\n");
+    expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=newsletter detail"))).toHaveLength(1);
+  });
+
+  it("detail line: a store line with exit 2 names the store and its state, nothing of the tail", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], {
+      STUB_OUT_newsletter: "newsletter: send store=busy db=editions | SQLITE_BUSY\n",
+      STUB_EXIT_newsletter: "2",
+    });
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("run: mode=newsletter detail store=busy db=editions\n");
+    expect(r.out.split("\n").find((l) => l.startsWith("run: mode=newsletter detail"))).not.toContain("SQLITE_BUSY");
+  });
+
+  it("detail line: held started=0 with no dead and no store prints no detail line", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], { STUB_OUT_newsletter: `newsletter: send held edition=2026-W49-5 sent=1 rejected=1 started=0\n${COUNTS}\n` });
+    expect(r.out).not.toContain("mode=newsletter detail");
+    expect(r.code).toBe(0);
+  });
+
+  it("the wrapper's copies of the held, dead and store patterns equal the fixtures; the counts line matches none", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    const shq = (re: string) => re.replace(/\\\\/g, "\\");
+    for (const [name, re] of [["NEWSLETTER_HELD_ERE", NEWSLETTER_HELD_ERE], ["NEWSLETTER_DEAD_ERE", NEWSLETTER_DEAD_ERE], ["NEWSLETTER_STORE_ERE", NEWSLETTER_STORE_ERE]] as const) {
+      expect(sh).toContain(`${name}='${shq(re)}'`);
+      expect(new RegExp(re).test(COUNTS)).toBe(false);
+    }
+    expect(new RegExp(NEWSLETTER_HELD_ERE).test("newsletter: send held edition=2026-W49-5 sent=1 rejected=1 started=1")).toBe(true);
+    expect(new RegExp(NEWSLETTER_DEAD_ERE).test("newsletter: send dead=2 editions=3")).toBe(true);
+    expect(new RegExp(NEWSLETTER_STORE_ERE).test("newsletter: send store=unavailable db=sends | SqliteError SQLITE_NOTADB")).toBe(true);
+    expect(new RegExp(NEWSLETTER_SEND_ERE).test(COUNTS)).toBe(true);
+  });
+
   it("the wrapper's copy of the outcome pattern equals the fixture; the real engine lines match it, counts do not", () => {
     const sh = readFileSync(WRAPPER, "utf8");
     expect(sh).toContain(`NEWSLETTER_OUTCOME_ERE='${NEWSLETTER_OUTCOME_ERE}'`);
@@ -606,7 +656,7 @@ describe("ai-digest-run check", () => {
   it("prints the two timer lines, runs check-sent without a secrets env-file, exit = its exit", () => {
     writeStamp(1);
     const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: mode=check timer=ai-digest-daily.timer enabled=disabled active=inactive");
     expect(r.out).toContain("run: mode=check timer=ai-digest-friday.timer enabled=disabled active=inactive");
@@ -620,7 +670,7 @@ describe("ai-digest-run check", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("run: mode=check daily_ok=27h\n");
     expect(r.out).not.toContain("stale");
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("stamp 49 h old is stale: line says stale, exit 1, check-sent still runs", () => {
@@ -628,7 +678,7 @@ describe("ai-digest-run check", () => {
     const r = wrap(["check"], base);
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: mode=check daily_ok=49h stale\n");
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("stamp exactly 48 h old is not yet stale", () => {
@@ -736,7 +786,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     expect(r.out).not.toContain("pull_ok");
     expect(r.out).not.toContain("timer=ai-digest-backup.timer");
     expect(r.log).toContain("SYSTEMCTL is-enabled ai-digest-backup.timer");
-    expect(r.steps).toEqual(["check-sent"]);
+    expect(r.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("timer enabled, both stamps fresh: its timer line, backup_ok and pull_ok lines, exit 0", () => {
@@ -765,7 +815,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     const b = wrap(["check"], on);
     expect(b.code).toBe(1);
     expect(b.out).toContain(`run: mode=check ${which}_ok=${stale}h stale\n`);
-    expect(b.steps).toEqual(["check-sent"]);
+    expect(b.steps).toEqual(["newsletter", "check-sent"]);
   });
 
   it("a missing stamp is `missing`, exit 1 (each of the two)", () => {
@@ -2543,7 +2593,7 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
     freshDaily();
     const c = wrap(["check"], base);
     expect(flagValues(argv(c), "--mode")).toEqual(["check"]);
-    expect(flagValues(argv(c), "--step").map((x) => x.split(":")[0])).toEqual(["check-sent"]);
+    expect(flagValues(argv(c), "--step").map((x) => x.split(":")[0])).toEqual(["newsletter-check", "check-sent"]);
     expect(outLines(c).slice(-2)).toEqual(["run: mode=check record=ok", "run: mode=check exit=0"]);
     mkdirSync(join(appDir, "backups"), { recursive: true });
     const b = wrap(["backup"], base);
@@ -3930,13 +3980,16 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
         expect(alertLine(r), line).toBe("run: mode=daily alert=yes reasons=portal-errors");
       }
     });
-    it("origin_mismatch counts cause=mismatch on the four doors; 1 and 2 alone do not alarm, 3 do", () => {
+    it("origin_mismatch counts cause=mismatch on the two public forms only (OB-430); 1 and 2 alone do not alarm, 3 do", () => {
       const MM = [
         "portal: newsletter_signup=refused reason=origin cause=mismatch",
         "portal: tester_request=refused reason=origin cause=mismatch",
-        "portal: newsletter_confirm=refused reason=origin cause=mismatch",
-        "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch",
+        "portal: newsletter_signup=refused reason=origin cause=mismatch",
+        "portal: tester_request=refused reason=origin cause=mismatch",
       ];
+      const link = wrap(["daily"], j("portal: newsletter_confirm=refused reason=origin cause=mismatch", "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch via=one_click", "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch via=page"));
+      expect(tail(link)).toContain("origin_mismatch=0");
+      expect(alertLine(link)).toBe("run: mode=daily alert=no");
       for (const n of [1, 2]) {
         const r = wrap(["daily"], j(...MM.slice(0, n)));
         expect(fullLine(r), String(n)).toBe(`run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0 origin_mismatch=${n}`);
@@ -4249,6 +4302,57 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
       });
     });
 
+    describe("the newsletter check (OB-426)", () => {
+      const LINE = (result: string, extra = "") => `newsletter: check edition=2026-W49-5 confirmed=2 rows=${result === "ok" ? 2 : 0} result=${result}${extra}\n`;
+      const nl = (out: string, exit: string) => wrap(["check"], env({ STUB_OUT_newsletter: out, STUB_EXIT_newsletter: exit }));
+
+      it("missing: the check line, the reason newsletter-missing, exit >= 1", () => {
+        const r = nl(LINE("missing"), "1");
+        expect(r.out).toContain("run: mode=check newsletter_check=missing\n");
+        expect(endLine(r)).toBe("run: mode=check alert=yes reasons=newsletter-missing");
+        expect(r.code).toBeGreaterThanOrEqual(1);
+      });
+
+      it.each([
+        ["ok", LINE("ok"), "0"],
+        ["skipped", "newsletter: check edition=none confirmed=0 rows=0 result=skipped reason=no_edition\n", "0"],
+        ["predates", "usage: newsletter counts | remove <address> | prune | send\n", "2"],
+        ["busy", "newsletter: check store=busy db=newsletter | SQLITE_BUSY\n", "2"],
+        ["unavailable", "newsletter: check store=unavailable db=editions | SQLITE_NOTADB\n", "2"],
+        ["unknown", "", "124"],
+        ["unknown", "garbage\n", "0"],
+      ])("%s: no reason, the step's exit never reaches the check's alarm or exit", (word, out, exit) => {
+        const r = nl(out, exit);
+        expect(r.out).toContain(`run: mode=check newsletter_check=${word}\n`);
+        expect(endLine(r)).toBe("run: mode=check alert=no");
+        expect(r.code).toBe(0);
+        expect(r.out).toContain("run: mode=check exit=0");
+      });
+
+      it("the previous-previous image's usage text (no send) is predates too", () => {
+        const r = nl(`${NEWSLETTER_USAGE_PREDATES}\n`, "2");
+        expect(r.out).toContain("run: mode=check newsletter_check=predates\n");
+        expect(endLine(r)).toBe("run: mode=check alert=no");
+      });
+
+      it("is called without an env file, and next to another reason it adds nothing", () => {
+        const r = nl(LINE("ok"), "0");
+        const line = r.runs.find((l) => l.includes(" --name ai-digest-run-newsletter-check "));
+        expect(line).toContain(`${IMAGE}:${SHA} newsletter check`);
+        expect(line).not.toContain("--env-file");
+        put(join(appDir, "last-daily-ok"), 60);
+        expect(endLine(nl(LINE("ok"), "0"))).toBe("run: mode=check alert=yes reasons=daily-stamp");
+      });
+
+      it("the wrapper's EREs equal the fixtures and the engine's lines match them", () => {
+        const sh = readFileSync(WRAPPER, "utf8");
+        expect(sh).toContain(`NEWSLETTER_CHECK_ERE='${NEWSLETTER_CHECK_ERE}'`);
+        expect(sh).toContain(`NEWSLETTER_CHECK_PREDATES_ERE='${NEWSLETTER_CHECK_PREDATES_ERE}'`);
+        expect(new RegExp(NEWSLETTER_CHECK_ERE).test(LINE("missing").trim())).toBe(true);
+        expect(new RegExp(NEWSLETTER_CHECK_ERE).test(NEWSLETTER_SEND_COUNTS_SAMPLE)).toBe(false);
+      });
+    });
+
     it("lock busy: no reasons line", () => {
       const r = wrap(["check"], env({ STUB_FLOCK_EXIT: "1" }));
       expect(r.code).toBe(3);
@@ -4256,6 +4360,8 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
     });
   });
 });
+
+const NEWSLETTER_SEND_COUNTS_SAMPLE = "newsletter: send edition=2026-W49-5 subscribers=2 sent=2 rejected=0 uncertain=0 held=0 gone=0 left=0";
 
 describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, summarise-exhausted, digest-skipped)", () => {
   const NOW = 1700000000;
@@ -4593,5 +4699,136 @@ describe("ai-digest-run: Friday outcome reasons (audit-m3-fixes p6, OB-376 OB-37
     const EXCLUDED = ["stamp-failed"];
     for (const w of EXCLUDED) words.delete(w);
     expect([...words].sort()).toEqual(Object.keys(FRIDAY_SENTENCE).sort());
+  });
+
+  it("every CHECK_SENTENCE key is a literal check_fail word of mode_check, check_alerts or a helper they call", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    const body = (name: string) => new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, "m").exec(sh)![0];
+    const words = new Set([...(body("mode_check") + body("check_alerts") + body("check_previous")).matchAll(/check_fail "?([a-z-]+)/g)].map((m) => m[1]!));
+    for (const k of Object.keys(CHECK_SENTENCE)) expect(words.has(k), k).toBe(true);
+  });
+});
+
+describe("ai-digest-run check: served URL (OB-416)", () => {
+  const NOW = 1700000000;
+  const CUR = `${IMAGE}:${SHA}`;
+  const READY_YES = "ready=yes\\nconfig=ok\\ndb=ok version=1/1\\nsmtp=ok\\n";
+  const on = { STUB_EPOCH: String(NOW), STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR, STUB_READY_BODY: READY_YES };
+  const site = () => join(dir, "caddy", "site.caddy");
+  const dropin = () => join(dir, "caddy", "dropin.conf");
+  const reasons = (r: ReturnType<typeof wrap>) => {
+    const m = /--reasons (\S+)/.exec(r.record ?? "");
+    return m ? m[1].split(",") : [];
+  };
+  const urlExecs = (r: ReturnType<typeof wrap>) => (r.log.match(/^DOCKER exec .*PORTAL_PUBLIC_URL/gm) ?? []).length;
+  const urlLine = (r: ReturnType<typeof wrap>) => /^run: mode=check portal_url=.*$/m.exec(r.out)?.[0];
+  const writeSite = (head: string) => {
+    mkdirSync(join(dir, "caddy"), { recursive: true });
+    writeFileSync(site(), `# comment\n\n${head}\n  reverse_proxy 127.0.0.1:3100\n}\n`);
+  };
+  beforeEach(() => {
+    rmSync(join(dir, "caddy"), { recursive: true, force: true });
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+
+  it("the same host (Variant A): ok, one bounded exec, no reason", () => {
+    writeSite("portal.example {");
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=ok");
+    expect(r.log).toContain("TIMEOUT 15 docker exec ai-digest-portal node -e");
+    expect(urlExecs(r)).toBe(1);
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("another host: mismatch, reason portal-url, exit 1", () => {
+    writeSite("other.example {");
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=mismatch");
+    expect(reasons(r)).toEqual(["portal-url"]);
+    expect(r.code).toBe(1);
+  });
+  it("Variant B: the placeholder and the drop-in value", () => {
+    writeSite("{$AI_DIGEST_PORTAL_DOMAIN} {");
+    writeFileSync(dropin(), "[Service]\nEnvironment=AI_DIGEST_PORTAL_DOMAIN=Portal.Example\n");
+    expect(urlLine(wrap(["check"], on))).toBe("run: mode=check portal_url=ok");
+    writeFileSync(dropin(), '[Service]\nEnvironment="AI_DIGEST_PORTAL_DOMAIN=other.example"\n');
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=mismatch");
+    expect(reasons(r)).toEqual(["portal-url"]);
+  });
+  it("Variant B with a missing drop-in: unknown cause=dropin, no reason", () => {
+    writeSite("{$AI_DIGEST_PORTAL_DOMAIN} {");
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=dropin");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("a missing site file: unknown cause=site_file, no reason", () => {
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=site_file");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it.each([
+    ["failing exec", { STUB_URL_EXIT: "124", STUB_URL_OUT: "" }],
+    ["empty output", { STUB_URL_OUT: "" }],
+    ["malformed output", { STUB_URL_OUT: "portal.example; rm -rf /" }],
+  ])("%s: unknown cause=exec, no reason", (_n, env) => {
+    writeSite("portal.example {");
+    const r = wrap(["check"], { ...on, ...env });
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=exec");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("an enabled but inactive portal: unknown cause=exec, no exec", () => {
+    writeSite("portal.example {");
+    const r = wrap(["check"], { ...on, STUB_PORTAL_ACTIVE: "inactive" });
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=exec");
+    expect(urlExecs(r)).toBe(0);
+    expect(reasons(r)).not.toContain("portal-url");
+  });
+  it.each([
+    ["a list with a www address", "other.example, Portal.Example {", "ok"],
+    ["an https address", "https://portal.example {", "ok"],
+    ["an https address with :443", "https://portal.example:443 {", "ok"],
+    ["a list that names none", "a.example, b.example {", "mismatch"],
+  ])("%s: %s", (_n, head, word) => {
+    writeSite(head);
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe(`run: mode=check portal_url=${word}`);
+    expect(reasons(r)).toEqual(word === "ok" ? [] : ["portal-url"]);
+  });
+  it("upper-case and :443 on the portal side compare equal", () => {
+    writeSite("portal.example {");
+    expect(urlLine(wrap(["check"], { ...on, STUB_URL_OUT: "PORTAL.Example:443" }))).toBe("run: mode=check portal_url=ok");
+  });
+  it.each([
+    ["a wildcard", "*.example {"],
+    ["a path", "portal.example/app {"],
+    ["http", "http://portal.example {"],
+    ["another placeholder", "{$OTHER} {"],
+    ["no opening brace", "portal.example"],
+    ["a good and a bad address", "other.example, *.example {"],
+  ])("%s: unknown cause=parse, no reason", (_n, head) => {
+    writeSite(head);
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=parse");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("portal not enabled: not-enabled and no exec", () => {
+    writeSite("other.example {");
+    const r = wrap(["check"], { ...on, STUB_PORTAL_ENABLED: "disabled" });
+    expect(urlLine(r)).toBe("run: mode=check portal_url=not-enabled");
+    expect(urlExecs(r)).toBe(0);
+  });
+  it("no host string appears in any run: line", () => {
+    writeSite("other.example {");
+    const r = wrap(["check"], on);
+    const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
+    expect(runLines.length).toBeGreaterThan(0);
+    for (const l of runLines) expect(l).not.toMatch(/portal\.example|other\.example/i);
   });
 });

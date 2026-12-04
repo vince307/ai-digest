@@ -12,6 +12,8 @@ import { ComposeError } from "../mail/compose";
 export const LIST_PAUSE_MS = 5000;
 /** A run stops before the next mail once it has lasted this long. */
 export const LIST_DEADLINE_MS = 15 * 60_000;
+/** A subscriber whose newest this-many delivery rows are all `rejected` is counted dead (a signal, OB-424). */
+export const DEAD_EDITIONS = 3;
 /** The newest sent edition is mailed to the list only within this age. */
 export const LIST_STALE_MS = 36 * 3_600_000;
 
@@ -27,6 +29,7 @@ export interface DeliverDeps {
   err: (line: string) => void;
 }
 
+type StoreName = "editions" | "newsletter" | "sends";
 type Stopped = "auth" | "conn" | "throttle" | "refused" | "deadline" | "store";
 
 /**
@@ -36,8 +39,11 @@ type Stopped = "auth" | "conn" | "throttle" | "refused" | "deadline" | "store";
  */
 export async function deliverEdition(deps: DeliverDeps): Promise<number> {
   const env = { ...deps.env, AI_DIGEST_ROOT: deps.root, AI_DIGEST_ENGINE_ROOT: undefined };
-  const storeFault = (state: string, e?: unknown, code?: string): number => {
-    deps.err(`newsletter: send store=${state}${e !== undefined ? ` | ${describeDbError(e)}` : code ? ` | ${code}` : ""}`);
+  /** One store line: which store (`db=`), its state and, where known, the fault's name or code (OB-427). */
+  const storeLine = (state: string, db: StoreName, e?: unknown, code?: string): void =>
+    deps.err(`newsletter: send store=${state} db=${db}${e !== undefined ? ` | ${describeDbError(e)}` : code ? ` | ${code}` : ""}`);
+  const storeFault = (state: string, db: StoreName, code?: string): number => {
+    storeLine(state, db, undefined, code);
     return 2;
   };
 
@@ -47,7 +53,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
       deps.out("newsletter: send skipped reason=no_edition");
       return 0;
     }
-    return storeFault(ed.state);
+    return storeFault(ed.state, "editions", ed.code);
   }
   const edition: EditionRow | undefined = ed.value;
   if (edition === undefined) {
@@ -65,7 +71,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
       deps.out("newsletter: send skipped reason=no_store");
       return 0;
     }
-    return storeFault(read.state, undefined, read.code);
+    return storeFault(read.state, "newsletter", read.code);
   }
   const subscribers = read.value;
   if (subscribers.length === 0) {
@@ -103,7 +109,9 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
   let smtp = "";
   const held = () => heldSent + heldRejected + heldStarted;
   const left = () => total - (sent + rejected + uncertain + held() + gone);
+  let deadCount = 0;
   const summary = (): void => {
+    if (deadCount > 0) deps.out(`newsletter: send dead=${deadCount} editions=${DEAD_EDITIONS}`);
     if (held() > 0) deps.out(`newsletter: send held edition=${edition.label} sent=${heldSent} rejected=${heldRejected} started=${heldStarted}`);
     deps.out(
       `newsletter: send edition=${edition.label} subscribers=${total} sent=${sent} rejected=${rejected} uncertain=${uncertain} held=${held()} gone=${gone} left=${left()}` +
@@ -128,7 +136,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
       store.prune(deps.now());
     } catch (e) {
       stopped = "store";
-      deps.err(`newsletter: send store=unavailable | ${describeDbError(e)}`);
+      storeLine("unavailable", "sends", e);
       summary();
       return code();
     }
@@ -146,7 +154,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
         if (!still.ok) {
           // a vanished file mid-run is unavailable too; busy is a state of the shared file, not a fault
           stopped = "store";
-          deps.err(`newsletter: send store=${still.state === "busy" ? "busy" : "unavailable"}${still.code ? ` | ${still.code}` : ""}`);
+          storeLine(still.state === "busy" ? "busy" : "unavailable", "newsletter", undefined, still.code);
           break;
         }
         if (!still.value) {
@@ -162,7 +170,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
         }
       } catch (e) {
         stopped = "store";
-        deps.err(`newsletter: send store=unavailable | ${describeDbError(e)}`);
+        storeLine("unavailable", "sends", e);
         break;
       }
       if (mailed > 0) await deps.sleep(LIST_PAUSE_MS);
@@ -177,7 +185,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
             store.markRejected(edition.label, key, c, deps.now());
           } catch (f) {
             stopped = "store";
-            deps.err(`newsletter: send store=unavailable | ${describeDbError(f)}`);
+            storeLine("unavailable", "sends", f);
             break;
           }
           rejected++;
@@ -190,7 +198,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
           } catch (f) {
             // the row stays started: a rerun holds it and never mails it again, so it is uncertain, not left (OB-421)
             uncertain++;
-            deps.err(`newsletter: send store=unavailable | ${describeDbError(f)}`);
+            storeLine("unavailable", "sends", f);
           }
           const stage = smtpStage(e);
           stopped = stage === "auth" ? "auth" : c !== undefined && c >= 400 && c < 500 ? "throttle" : c !== undefined ? "refused" : "conn";
@@ -205,10 +213,15 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
       } catch (f) {
         sent++;
         stopped = "store";
-        deps.err(`newsletter: send store=unavailable | ${describeDbError(f)}`);
+        storeLine("unavailable", "sends", f);
         break;
       }
       sent++;
+    }
+    try {
+      deadCount = store.deadCount(subscribers.map((sub) => subscriberKey(sub.unsubscribeToken)), DEAD_EDITIONS);
+    } catch {
+      // a signal only: a failed read changes neither the line nor the exit
     }
     summary();
     return code();

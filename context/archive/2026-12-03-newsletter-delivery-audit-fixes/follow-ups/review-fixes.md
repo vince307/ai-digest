@@ -21,3 +21,8 @@
 - `2026-11-30-tester-request-form` #2 (shared door helpers) — already met before this change:
   `src/core/newsletter/door.ts` imports `NO_STORE`, `JSON_TYPE`, `answer`, `accepted` from
   `src/core/portal/public-form.ts`; no code.
+
+## 3. Closed by `audit-batch-2026-12` (phase 6)
+
+- #1 OB-424 (a recipient rejected across editions) — the signal half: `newsletter: send dead=<n> editions=<n>` and the
+  `run: mode=newsletter detail dead=<n>` line, phase 3, `9589a2a`. Automatic removal stays an owner decision.

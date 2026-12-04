@@ -31,3 +31,9 @@ Opened in Phase 4 (the seam sweep). Each open item carries a `Trigger:` line.
 13. PRD v4 FR-020 says the editions go out „o 05:00”; the owner confirmed the Tuesday slot 06:00 with a 07:30 retry, mirroring Friday (row 4.14, H-168). The PRD wording moves to 06:00 through `/10x-prd`, never a hand edit. Trigger: the next PRD revision.
 - Follow-up 11 is closed: its trigger, the owner's answer on row 4.13, fired — keep `W49 · pt` and `piątek 06:00 · …` while the Tuesday timer is off (H-155).
 - Follow-up 12 keeps its trigger: the owner confirmed the Tuesday-morning deploy refusal and the chat pause while the timer is off (H-177).
+
+## Closed by `audit-batch-2026-12` (phase 6)
+
+- #9 (`send` re-lists an edition the previous image sent „by the week”): already met in the code,
+  `src/core/run-send.ts` `sentByTheWeekRow` filters such labels out of the automatic list (line `.filter((l) => !sentByTheWeekRow(…))`);
+  no code change in this change.

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeNewsletterDbs, newsletterDbPath, openNewsletterWriter, recordSignup } from "./db/newsletter";
 import { clearReadOnlyHandles } from "./db/read-only";
-import { NEWSLETTER_USAGE_PREDATES } from "../../deploy/engine-line-fixtures";
+import { NEWSLETTER_CHECK_PREDATES_ERE, NEWSLETTER_USAGE_PREDATES } from "../../deploy/engine-line-fixtures";
 import { runNewsletter, USAGE, type RunNewsletterDeps } from "./run-newsletter";
 
 const NOW = new Date("2026-11-29T10:00:00.000Z");
@@ -130,7 +130,23 @@ describe("runNewsletter send", () => {
   });
 
   it("USAGE names send and differs from the text the previous image printed", () => {
-    expect(USAGE).toBe("usage: newsletter counts | remove <address> | prune | send");
+    expect(USAGE).toBe("usage: newsletter counts | remove <address> | prune | send | check");
+    expect(new RegExp(NEWSLETTER_CHECK_PREDATES_ERE).test(USAGE)).toBe(false);
+    expect(new RegExp(NEWSLETTER_CHECK_PREDATES_ERE).test("usage: newsletter counts | remove <address> | prune | send")).toBe(true);
+    expect(new RegExp(NEWSLETTER_CHECK_PREDATES_ERE).test(NEWSLETTER_USAGE_PREDATES)).toBe(true);
     expect(USAGE).not.toBe(NEWSLETTER_USAGE_PREDATES);
+  });
+});
+
+describe("runNewsletter check", () => {
+  it("takes no argument: usage, exit 2", async () => {
+    expect(await run("check", "now")).toBe(2);
+    expect(err).toEqual([USAGE]);
+  });
+
+  it("with no store it prints the no_edition line, exits 0, and creates nothing", async () => {
+    expect(await run("check")).toBe(0);
+    expect(out).toEqual(["newsletter: check edition=none confirmed=0 rows=0 result=skipped reason=no_edition"]);
+    expect(existsSync(join(root, "data"))).toBe(false);
   });
 });

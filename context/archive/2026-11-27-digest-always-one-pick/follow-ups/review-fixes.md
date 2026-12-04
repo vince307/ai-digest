@@ -24,3 +24,9 @@ On a pick week the summary line counts the picked video in „pomiń” (stored 
 „2 pomiń” while „⏭ Pomiń” lists one video (`src/core/digest/render.ts` `renderDigest`, `counts.skip`). Owner judges
 in row 2.8 (`reviews/sample-auto-pick.md`).
 Trigger: owner row 2.8 asking for a different count.
+
+## Closed by `audit-batch-2026-12` (phase 6)
+
+- #2 (runbook still describes `Deploy` as the normal path): `deploy/README.md` header, file-table row, the manual-path
+  sentence and § 13 now name `scripts/prod-deploy-local.sh` as the path and `Deploy` as disabled since 2026-11-27.
+  `context/foundation/autonomous-run.md` § 5 stays with `/10x-autonomous-run --setup`.

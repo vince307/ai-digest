@@ -98,11 +98,11 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "build-failed": "build-digest nie zbudował wydania (exit ≥ 2), więc send nie ruszył; przyczyna w linii `build-digest:` lub w błędzie nad nią.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
-  "send-not-built": "send nie znalazł zbudowanego wydania (`not built` albo `has no edition row`); uruchom `build-digest`, potem `send <wydanie>`.",
+  "send-not-built": "send nie znalazł zbudowanego wydania (`not built` albo `has no edition row`); uruchom `build-digest`, potem `send <wydanie>`. Po ręcznym `send` uruchom listę: `systemctl start ai-digest-newsletter.service` (runbook § 15).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
-  "send-error": "send nie mógł zacząć wysyłki albo przerwał ją błędem (`cannot start the send` / `error:`); przyczyna na końcu linii `send:`.",
+  "send-error": "send nie mógł zacząć wysyłki albo przerwał ją błędem (`cannot start the send` / `error:`); przyczyna na końcu linii `send:`. Po ręcznym `send` uruchom listę: `systemctl start ai-digest-newsletter.service` (runbook § 15).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
-  "edition-uncertain": "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę, potem `send <wydanie>` ręcznie.",
+  "edition-uncertain": "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   // DESIGN-GAP: rewritten by plan review F1 of audit-s09-fixes (replaces the text accepted in H-280…H-292; the owner accepts it in a [human] row).
   "edition-orphaned":
@@ -110,6 +110,21 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: sentence proposed by the plan (owner accepts it in a [human] row).
   "newsletter-start":
     "Jednostka wysyłki wydania do subskrybentów (`ai-digest-newsletter.service`) nie wystartowała (`newsletter=start_failed`), więc subskrybenci nie dostali wydania; uruchom `systemctl start ai-digest-newsletter.service` w ciągu 36 h od wysyłki (runbook § 15).",
+};
+/**
+ * One sentence per reason that only the 09:15 check records (the check mail adds the sentence of each token present, after
+ * „Powody: …”). Every key is a literal `check_fail` word of the wrapper's check code (a test reads the script).
+ */
+export const CHECK_SENTENCE: Record<string, string> = {
+  // DESIGN-GAP: new sentence proposed by the plan audit-batch-2026-12 (owner accepts it in a [human] row).
+  "portal-url":
+    "Adres `PORTAL_PUBLIC_URL` z portal.env wskazuje inną domenę niż ta, którą serwuje Caddy (`portal_url=mismatch`): formularze, potwierdzenia i link wypisu w mailu listy nie działają — popraw `PORTAL_PUBLIC_URL` i zrestartuj portal (runbook § 16).",
+  // DESIGN-GAP: new sentence proposed by the plan audit-batch-2026-12 (owner accepts it in a [human] row).
+  "newsletter-missing":
+    "Wydanie wysłane w ciągu ostatnich 36 h ma potwierdzonych subskrybentów, ale lista nie została do nich wysłana (`newsletter_check=missing`) — uruchom `systemctl start ai-digest-newsletter.service` (runbook § 15).",
+  // DESIGN-GAP: replaces the Friday sentence in the check mail (plan audit-batch-2026-12; the owner accepts it in a [human] row).
+  "edition-orphaned":
+    "Tydzień jest oznaczony jako wysłany, ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`), np. po odtworzeniu kopii — sprawdź w skrzynce, czy wyszły oba wydania tego tygodnia (runbook § 7).",
 };
 /** The wrapper's fourteen-field daily line; the clauses below read it, never the journal tail (which may be cut). */
 const PORTAL_ERRORS_LINE_RE = /^run: mode=daily portal_errors=[0-9]/;
@@ -119,10 +134,10 @@ export const ORIGIN_MISMATCH_MAX = 3;
 const ORIGIN_MISMATCH_RE = / origin_mismatch=([0-9]+)(?= |$)/;
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const DOOR_FAILED_CLAUSE =
-  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`.";
+  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const ORIGIN_MISMATCH_CLAUSE =
-  "`origin_mismatch=` co najmniej 3: formularz newslettera lub testera albo potwierdzenie lub wypis z linku w mailu odrzuciły w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
+  "`origin_mismatch=` co najmniej 3: formularz newslettera lub testera odrzucił w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
 /** Clauses D and O for the `portal-errors` token, from the LAST daily `portal_errors=` line (none for `unknown`, zero or a thirteen-field line). */
 function portalErrorClauses(lines: string[]): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -220,8 +235,9 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
       const tokens = lastTokens(allLines, CHECK_REASONS_LINE_RE);
       if (tokens.length > 0) {
         intro = `${intro} Powody: ${tokens.join(", ")}.`;
-        // audit-s09-fixes OB-415: the accepted sentence (H-306/H-318) explains the one reason that needs it.
-        if (tokens.includes("edition-orphaned")) intro = `${intro} ${FRIDAY_SENTENCE["edition-orphaned"]}`;
+        // audit-s09-fixes OB-415 and audit-batch-2026-12 OB-426: the sentence of each token that has one, in the map's order
+        // (the check no longer quotes the Friday sentence for edition-orphaned: it speaks of a Tuesday send the check does not know).
+        for (const [token, sentence] of Object.entries(CHECK_SENTENCE)) if (tokens.includes(token)) intro = `${intro} ${sentence}`;
       }
     } else if (parsed.unit === "ai-digest-friday.service" || parsed.unit === "ai-digest-tuesday.service") {
       const known = lastTokens(allLines, FRIDAY_REASONS_LINE_RE).filter((t) => t in FRIDAY_SENTENCE);
