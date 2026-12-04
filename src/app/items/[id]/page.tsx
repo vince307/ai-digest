@@ -7,7 +7,9 @@ import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { readItem } from "../../../core/status/items";
 import { requireReader } from "../../session";
 import { ItemBody } from "./item-body";
+import { DemoStrip } from "@/components/reading-desk/demo-strip";
 import { ChatPane } from "./chat/chat-pane";
+import { ExampleChat } from "./example-chat";
 import { chatForRole } from "./reader-chat";
 import { chatProps } from "./chat-props";
 import { ItemDetailView } from "./item-detail";
@@ -45,13 +47,20 @@ async function Detail({
       <ItemBody
         state="ok"
         detail={<ItemDetailView item={result.item} />}
-        chat={chatForRole(role, () => (
-          <ChatPane {...chatProps(process.env, id, threadParam(thread), result.item, now)} />
-        ))}
+        chat={chatForRole(
+          role,
+          () => (
+            <ChatPane {...chatProps(process.env, id, threadParam(thread), result.item, now)} />
+          ),
+          () => (
+            <ExampleChat />
+          ),
+        )}
       />
     );
   return (
     <AppShell active="/items" role={role}>
+      {role === "demo" && <DemoStrip />}
       <Link href="/items" className="mb-6 inline-flex min-h-11 items-center text-small underline underline-offset-4">
         ← Materiały
       </Link>

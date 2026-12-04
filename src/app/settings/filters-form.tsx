@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
+import { ReadOnlyNote } from "@/components/reading-desk/read-only-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guardAction } from "@/lib/guard-action";
@@ -13,7 +14,7 @@ import type { FiltersView, SettingsFormState } from "./types";
 
 // DESIGN-GAP: the kit has no filters control; two number fields with labels above (the kit's form rule) and the
 // dozwolony zakres under each are chosen here (change.md DESIGN-GAP S-07 layout).
-export function FiltersForm({ filters }: { filters: FiltersView }) {
+export function FiltersForm({ filters, readOnly = false }: { filters: FiltersView; readOnly?: boolean }) {
   const msg = useActionMessage("settings:filters");
   const [, formAction, pending] = useActionState<SettingsFormState, FormData>(
     guardAction(settled(msg, saveFiltersAction), settledFail(msg, settingsFail)),
@@ -33,7 +34,7 @@ export function FiltersForm({ filters }: { filters: FiltersView }) {
   const [minLo, minHi] = filters.bounds.minDurationSec;
   const [ageLo, ageHi] = filters.bounds.maxAgeDays;
   return (
-    <form action={formAction} onSubmit={msg.start}>
+    <form action={readOnly ? undefined : formAction} onSubmit={readOnly ? undefined : msg.start}>
       <div className="grid gap-4 narrow:grid-cols-2">
         <div className="space-y-1">
           <label htmlFor="filter-min-duration" className="text-small font-semibold">
@@ -48,6 +49,7 @@ export function FiltersForm({ filters }: { filters: FiltersView }) {
             max={minHi}
             step={1}
             required
+            disabled={readOnly}
             value={minText}
             onChange={(e) => setMinText(e.target.value)}
             className="min-h-11"
@@ -70,6 +72,7 @@ export function FiltersForm({ filters }: { filters: FiltersView }) {
             max={ageHi}
             step={1}
             required
+            disabled={readOnly}
             value={ageText}
             onChange={(e) => setAgeText(e.target.value)}
             className="min-h-11"
@@ -80,8 +83,11 @@ export function FiltersForm({ filters }: { filters: FiltersView }) {
           </p>
         </div>
       </div>
-      <FormFooter note="Dotyczy kolejnych pobrań materiałów." message={<FormMessage state={msg.inline} />}>
-        <Button type="submit" disabled={pending} className="min-h-11">
+      <FormFooter
+        note="Dotyczy kolejnych pobrań materiałów."
+        message={readOnly ? <ReadOnlyNote /> : <FormMessage state={msg.inline} />}
+      >
+        <Button type="submit" disabled={pending || readOnly} className="min-h-11">
           {pending ? "Zapisywanie…" : "Zapisz filtry"}
         </Button>
       </FormFooter>

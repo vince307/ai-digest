@@ -63,21 +63,23 @@ describe("guestRedirect", () => {
 });
 
 describe("demoRedirect", () => {
-  it.each(["/", "/sources", "/settings", "/guests", "/guests/", "/items/yt-abc/share", "/items/yt-abc/share/", "/sources/x", "/settings/x"])(
-    "sends a demo visitor from the owner path %s to /items",
+  it.each([
+    ["/items/yt-abc/share", "/items/yt-abc"],
+    ["/items/yt-abc/share/", "/items/yt-abc"],
+    ["/items/x/share/more", "/items/x"],
+  ])("sends a demo visitor from the share page %s to its item %s", (pathname, to) => {
+    expect(demoRedirect(pathname)).toBe(to);
+  });
+
+  it.each(["/", "/sources", "/settings", "/guests", "/guests/", "/sources/x", "/settings/x", "/items", "/items/yt-abc", "/login", "/logout", "/api/health", "/landing", "/itemsx"])(
+    "leaves %s to its own guard (the five read-only views are open to demo)",
     (pathname) => {
-      expect(demoRedirect(pathname)).toBe("/items");
+      expect(demoRedirect(pathname)).toBeNull();
     },
   );
 
-  it.each(["/items", "/items/yt-abc", "/login", "/logout", "/api/health", "/landing", "/itemsx"])("leaves %s to its own guard", (pathname) => {
-    expect(demoRedirect(pathname)).toBeNull();
-  });
-
-  it("is the guest's set in this phase", () => {
-    for (const p of ["/", "/sources", "/settings", "/guests", "/items/a/share", "/items", "/items/a", "/login"]) {
-      expect(demoRedirect(p)).toBe(guestRedirect(p));
-    }
+  it("keeps the guest's rows unchanged", () => {
+    for (const p of ["/", "/sources", "/settings", "/guests", "/items/a/share"]) expect(guestRedirect(p)).toBe("/items");
   });
 });
 

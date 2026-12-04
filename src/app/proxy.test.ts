@@ -69,17 +69,21 @@ describe("a signed-in demo visitor", () => {
     role.mockImplementation((_env, tokens) => (tokens.demo === "d" ? "demo" : null));
   });
 
-  it.each(["/", "/sources", "/settings", "/guests", "/items/yt-abc/share"])("is sent from %s to /items", (path) => {
-    const r = call(path, { cookie: DEMO });
+  it("is sent from the share page to its item page", () => {
+    const r = call("/items/yt-abc/share", { cookie: DEMO });
     expect(r.status).toBe(307);
-    expect(location(r)).toBe("/items");
+    expect(location(r)).toBe("/items/yt-abc");
   });
 
-  it("never gets the landing and leaves /login in one hop to /items", () => {
+  it.each(["/", "/sources", "/settings", "/guests"])("reaches the read-only view %s", (path) => {
+    expect(call(path, { cookie: DEMO }).status).toBe(200);
+  });
+
+  it("never gets the landing and leaves /login in one hop to the dashboard", () => {
     expect(call("/", { cookie: DEMO }).headers.get("x-middleware-rewrite")).toBeNull();
     const r = call("/login", { cookie: DEMO });
     expect(r.status).toBe(307);
-    expect(location(r)).toBe("/items");
+    expect(location(r)).toBe("/");
   });
 
   it("reaches the item list and the item page", () => {

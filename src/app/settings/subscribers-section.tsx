@@ -5,7 +5,7 @@ import type { SubscribersView } from "./types";
 
 // DESIGN-GAP 4 (newsletter-signup): the kit has no „Subskrybenci” card; two tiles, the intro and the removal field are ours.
 // Counts only: the list of addresses is never shown (FR-028).
-export function SubscribersSection({ view }: { view: SubscribersView }) {
+export function SubscribersSection({ view, readOnly = false }: { view: SubscribersView; readOnly?: boolean }) {
   return (
     <div className="space-y-4">
       <p className="text-small text-text-muted">{SUBSCRIBERS_INTRO}</p>
@@ -13,7 +13,7 @@ export function SubscribersSection({ view }: { view: SubscribersView }) {
         <StatTile label="Potwierdzeni" value={view.confirmed} />
         <StatTile label="Oczekujący" value={view.pending} />
       </div>
-      <RemoveSubscriber />
+      <RemoveSubscriber readOnly={readOnly} />
     </div>
   );
 }

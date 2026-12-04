@@ -22,3 +22,14 @@ export function toWire(s: ManualStatus): WireStatus {
     scheduled,
   };
 }
+
+/**
+ * The wire for a demo visitor (FR-031): the same view with the run's log removed (a log can name paths and addresses) and
+ * the run id kept only as the opaque text it is. Built field by field; the demo leaf starts no poll, so nothing refills it.
+ */
+export function toDemoWire(s: ManualStatus): WireStatus {
+  const wire = toWire(s);
+  if (wire.latest === null) return wire;
+  const { id, kind, outcome, reason, at } = wire.latest;
+  return { installed: wire.installed, latest: { id, kind, outcome, reason, at, log: null }, scheduled: wire.scheduled };
+}

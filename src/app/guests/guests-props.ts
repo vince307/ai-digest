@@ -1,5 +1,6 @@
 import { listGuestsView } from "../../core/guests/operations";
 import type { GuestRow, GuestStatus } from "../../core/db/guests";
+import type { Role } from "../../core/portal/roles";
 import { formatWarsaw } from "../../core/status/format";
 
 export type GuestAction = "reinvite" | "disable" | "enable";
@@ -16,6 +17,8 @@ export interface GuestRowProps {
   lastLogin: string | null;
   logins: string[];
   actions: GuestAction[];
+  /** A fixed example row of the demo view (D11), marked „przykład”; never a real guest. */
+  example?: boolean;
 }
 
 export type GuestsProps = { state: "ok"; rows: GuestRowProps[] } | { state: "unavailable" | "busy" };
@@ -48,8 +51,42 @@ export function toRowProps(g: GuestRow): GuestRowProps {
   };
 }
 
-/** The guests for the page: an absent store is an empty list, a faulty one „unavailable”; never throws. */
-export function guestsProps(env: Record<string, string | undefined>, now: Date = new Date()): GuestsProps {
+// DESIGN-GAP 9 (demo-account): the demo view shows two fixed example rows (one active, one invited), never a real guest.
+export const DEMO_GUEST_ROWS: readonly GuestRowProps[] = [
+  {
+    id: 1,
+    address: "gosc@przyklad.pl",
+    status: "active",
+    word: STATUS_WORD.active,
+    activated: "aktywny od 3 gru, 09:12",
+    lastLogin: "ostatnie logowanie 4 gru, 08:40",
+    logins: [],
+    actions: ACTIONS.active,
+    example: true,
+  },
+  {
+    id: 2,
+    address: "nowy-gosc@przyklad.pl",
+    status: "invited",
+    word: STATUS_WORD.invited,
+    activated: null,
+    lastLogin: null,
+    logins: [],
+    actions: ACTIONS.invited,
+    example: true,
+  },
+];
+
+/**
+ * The guests for the page: an absent store is an empty list, a faulty one „unavailable”; never throws. For a demo
+ * visitor the store is never opened: the fixed example rows are the whole answer (the real addresses cannot reach the props).
+ */
+export function guestsProps(
+  env: Record<string, string | undefined>,
+  now: Date = new Date(),
+  role: Role = "owner",
+): GuestsProps {
+  if (role === "demo") return { state: "ok", rows: DEMO_GUEST_ROWS.map((r) => ({ ...r })) };
   const view = listGuestsView(env, now);
   if (view.state === "busy") return { state: "busy" };
   if (view.state === "unavailable") return { state: "unavailable" };

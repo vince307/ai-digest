@@ -64,7 +64,7 @@ function decide(request: NextRequest) {
   const signedIn = role !== null;
 
   if (pathname === "/login") {
-    return signedIn ? redirectTo(request, role === "owner" ? "/" : "/items") : pass(request);
+    return signedIn ? redirectTo(request, role === "guest" ? "/items" : "/") : pass(request);
   }
   if (signedIn) {
     // Defence in depth: the owner pages answer a guest or demo visitor with a redirect of their own (`requireOwner`).

@@ -18,6 +18,7 @@ export const NAV_LINKS: readonly NavLink[] = [
 ];
 
 // DESIGN-GAP 5 (guest-access): the kit has no guest view; a guest sees „Materiały” only, the one screen they may use.
+// The demo visitor sees the owner's five links: every one of them is a read-only view for them (demo-account phase 4).
 export function navLinks(role: Role): readonly NavLink[] {
-  return role === "owner" ? NAV_LINKS : NAV_LINKS.filter((l) => l.href === "/items");
+  return role === "guest" ? NAV_LINKS.filter((l) => l.href === "/items") : NAV_LINKS;
 }

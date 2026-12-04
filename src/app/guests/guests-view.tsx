@@ -1,5 +1,6 @@
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { Card, EmptyState } from "@/components/reading-desk/primitives";
+import { TagChip } from "@/components/ui/tag-chip";
 import { GuestActions } from "./guest-actions";
 import type { GuestRowProps, GuestsProps } from "./guests-props";
 import { InviteForm } from "./invite-form";
@@ -11,19 +12,27 @@ const TONE: Record<GuestRowProps["status"], string> = {
   disabled: "text-text-muted",
 };
 
-function GuestRowView({ guest }: { guest: GuestRowProps }) {
+function GuestRowView({ guest, readOnly }: { guest: GuestRowProps; readOnly: boolean }) {
   return (
     <li className="px-5 py-4 max-wide:px-3.5">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <p className="text-body font-medium wrap-anywhere">{guest.address}</p>
+          <p className="text-body font-medium wrap-anywhere">
+            {guest.address}
+            {guest.example && (
+              <>
+                {" "}
+                <TagChip>przykład</TagChip>
+              </>
+            )}
+          </p>
           <p className="text-small text-text-muted">
             <span className={TONE[guest.status]}>{guest.word}</span>
             {guest.activated && <> · {guest.activated}</>}
             {guest.lastLogin && <> · {guest.lastLogin}</>}
           </p>
         </div>
-        <GuestActions id={guest.id} label={guest.address} actions={guest.actions} />
+        <GuestActions id={guest.id} label={guest.address} actions={guest.actions} readOnly={readOnly} />
       </div>
       {guest.logins.length > 0 && (
         <details className="mt-2 text-small">
@@ -40,7 +49,7 @@ function GuestRowView({ guest }: { guest: GuestRowProps }) {
 }
 
 /** The guests body over already-read props; the page reads, this renders (so a test can pin every state). */
-export function GuestsView({ list }: { list: GuestsProps }) {
+export function GuestsView({ list, readOnly = false }: { list: GuestsProps; readOnly?: boolean }) {
   if (list.state !== "ok")
     return (
       <Card>
@@ -55,13 +64,13 @@ export function GuestsView({ list }: { list: GuestsProps }) {
         ) : (
           <ul className="-mx-5 -mt-4 -mb-5 divide-y">
             {list.rows.map((g) => (
-              <GuestRowView key={g.id} guest={g} />
+              <GuestRowView key={g.id} guest={g} readOnly={readOnly} />
             ))}
           </ul>
         )}
       </Card>
       <Card title="Zaproś gościa" id="invite-guest" kicker="Dostęp tylko do czytania">
-        <InviteForm />
+        <InviteForm readOnly={readOnly} />
       </Card>
     </div>
   );

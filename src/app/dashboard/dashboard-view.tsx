@@ -9,7 +9,7 @@ import type { RunStatus } from "../../core/status/runs";
 import { SLOT_SHORT, SLOT_WORD, type Slot } from "../../core/digest/edition";
 import { SCHEDULE } from "../../core/status/schedule";
 import type { PlanStatus } from "../../core/status/plan";
-import type { UsageStatus } from "../../core/status/usage";
+import type { DemoUsageStatus, UsageStatus } from "../../core/status/usage";
 import type { WireStatus } from "./manual-copy";
 import { QueueSentences } from "./queue-sentences";
 import { RunSummary } from "./run-summary";
@@ -111,7 +111,7 @@ export function DashboardView({
 }: {
   engine: EngineStatusResult;
   runs: RunStatus;
-  usage: UsageStatus;
+  usage: UsageStatus | DemoUsageStatus;
   plan: PlanStatus;
   scheduled: WireStatus["scheduled"];
   next: Date;

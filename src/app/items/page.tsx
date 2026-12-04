@@ -4,6 +4,7 @@ import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { parseItemQuery } from "../../core/status/item-query";
 import { readItemList } from "../../core/status/items";
+import { DemoStrip } from "@/components/reading-desk/demo-strip";
 import { ItemListView } from "./items-view";
 import { requireReader } from "../session";
 
@@ -20,6 +21,7 @@ async function ItemList({ searchParams }: { searchParams: SearchParams }) {
   const list = readItemList(process.env, query, new Date());
   return (
     <AppShell active="/items" role={role}>
+      {role === "demo" && <DemoStrip />}
       <h1 className="mb-8 font-display text-h1">Materiały</h1>
       <ItemListView query={query} list={list} />
     </AppShell>

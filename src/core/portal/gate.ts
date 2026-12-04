@@ -60,11 +60,8 @@ export function guestRedirect(pathname: string): string | null {
   return owner ? "/items" : null;
 }
 
-/** Paths a signed-in demo visitor is sent away from (the same set as a guest until the read-only views open). */
+/** Paths a signed-in demo visitor is sent away from: only the share page (a mail composer they cannot use), back to its item. */
 export function demoRedirect(pathname: string): string | null {
-  const owner =
-    pathname === "/" ||
-    /^\/(?:sources|settings|guests)(?:\/|$)/.test(pathname) ||
-    /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
-  return owner ? "/items" : null;
+  const m = /^\/items\/([^/]+)\/share(?:\/|$)/.exec(pathname);
+  return m ? `/items/${m[1]}` : null;
 }

@@ -54,6 +54,6 @@ export async function confirmLogin(_prev: ConfirmState, data: FormData): Promise
     maxAge: result.maxAgeSeconds,
   });
   const next = safeNextPath(field(data, "next"));
-  // A guest or a demo visitor has no dashboard: the default target is the item list, so the address bar reads what they see.
-  redirect(result.role !== "owner" && next === "/" ? "/items" : next);
+  // A guest has no dashboard: the default target is the item list, so the address bar reads what they see. A demo visitor lands on the read-only dashboard.
+  redirect(result.role === "guest" && next === "/" ? "/items" : next);
 }
