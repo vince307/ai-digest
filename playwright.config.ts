@@ -46,7 +46,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|portal-feedback\.spec\.ts|item-chat-below\.spec\.ts|subscribers\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|demo-readonly\.spec\.ts|demo-sample\.spec\.ts|portal-feedback\.spec\.ts|item-chat-below\.spec\.ts|subscribers\.spec\.ts/,
       dependencies: ["plan-reading"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
@@ -102,12 +102,21 @@ export default defineConfig({
       dependencies: ["manual"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
+    // Demo read-only views and refusals (demo-account): the spec plants a stored recipient, a prompt body and a guest, logs one
+    // demo visitor in through the door and removes the contact at the end, so it runs after `guests`, before `feedback`
+    // (which saves /settings forms), never beside another signed-in spec. No `webServer` field.
+    {
+      name: "demo",
+      testMatch: /demo-readonly\.spec\.ts/,
+      dependencies: ["guests"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
     // The action-message rule (portal-feedback-overview): the spec saves /settings forms (filters, pool, model) with their own
     // current values and runs after `guests`, never beside another signed-in spec. No `webServer` field.
     {
       name: "feedback",
       testMatch: /portal-feedback\.spec\.ts/,
-      dependencies: ["guests"],
+      dependencies: ["demo"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Newsletter subscribers (newsletter-signup): the spec signs up, confirms and removes one subscriber in the shared
@@ -126,6 +135,14 @@ export default defineConfig({
       name: "list-delivery",
       testMatch: /newsletter-delivery\.anon\.spec\.ts/,
       dependencies: ["subscribers"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // The demo sample (demo-account): the spec builds and sends an edition in the shared engine root (`editions.db`) and counts
+    // sink mail, so it runs alone after every other spec. No `webServer` field.
+    {
+      name: "demo-sample",
+      testMatch: /demo-sample\.spec\.ts/,
+      dependencies: ["list-delivery", "subscribers", "anon"],
       use: { ...devices["Desktop Chrome"] },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.

@@ -49,3 +49,13 @@ export const SUBSCRIBER_SENTINEL_ADDRESS = "visitor-marker@example.org";
 
 // Newsletter-delivery: the subscriber of the list-send spec (sink-only, reserved domain).
 export const LIST_SEND_ADDRESS = "zzlist-delivery@example.org";
+
+// Demo-account: the private values the demo specs plant (sink-only address, reserved domain) and must never find in a
+// demo response, and the contact addresses of the demo logins (one login per spec file; the door allows 10 links a day).
+export const DEMO_PRIVATE = {
+  recipient: "zzdemo-recipient@example.org",
+  guest: "zzdemo-guest@example.org",
+  promptBody: "PROMPT-BODY-MARKER-zzdemo",
+} as const;
+export const DEMO_READONLY_ADDRESS = "zzdemo-readonly@example.org";
+export const DEMO_SAMPLE_ADDRESS = "zzdemo-sample@example.org";
