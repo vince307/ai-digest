@@ -1,26 +1,27 @@
 # Handoff — `audit-batch-2026-12` (slice fix:audit-batch-2026-12)
 
-The `/10x-research` step wrote this handoff. `research.md` settles every open fact the `/10x-new` handoff listed and proposes six coarse phases.
+The `/10x-plan` step wrote this handoff. `plan.md` (six phases, 55 Progress rows) and `plan-brief.md` are written and `change.md` is `planned`.
 
-The next agent must not get wrong the deadline: the slice ships as one deploy plus `scripts/prod-reinstall-local.sh` between Friday 2026-12-04 09:15 and Monday 2026-12-07 (H-179), so OB-426 stays in phase 1. The second trap is OB-416 option (a): as change.md wrote it, it rests on a false premise. Production uses Caddy Variant A, which has no drop-in. Use (a') from research § 5.
+The next agent must not get wrong the deadline. Phase 1 carries OB-426 and the single `TimeoutStartSec` bump (11 → 13 min) for phases 1 and 4. The whole slice must be deployed and reinstalled before Monday 2026-12-07 evening (H-179).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-batch-2026-12`, cut from `main` at `0c33ee0` |
-| Commits | 2 on this branch: `docs(audit-batch-2026-12): change identity (autonomous run)` and this step's `docs(audit-batch-2026-12): research` |
+| Commits | 3 on this branch: change identity, research, and this step's `docs(audit-batch-2026-12): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a — no `plan.md` yet |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 55 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/audit-batch-2026-12/research.md` | research: facts per finding group with file + symbol anchors, recommended designs, phase table, two `[human-review]` points |
-| `context/changes/audit-batch-2026-12/change.md` | frontmatter only: `status: new → preparing`, `updated` (metadata guard) |
+| `context/changes/audit-batch-2026-12/plan.md` | the implementation plan: 6 phases, each with a `Driver:` / `Driver why:` / `Full e2e in phase gate:` header, Success Criteria, a canonical `## Progress` and `## Autonomous decisions` |
+| `context/changes/audit-batch-2026-12/plan-brief.md` | two-page brief: decisions table, phases at a glance |
+| `context/changes/audit-batch-2026-12/change.md` | frontmatter only: `status: preparing → planned` |
 | `context/changes/audit-batch-2026-12/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,62 +29,77 @@ The next agent must not get wrong the deadline: the slice ships as one deploy pl
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/audit-batch-2026-12` |
-| Source reads | 4 read-only research subagents plus direct reads. Covered: wrapper `step`/`mode_check`/`mode_friday`/`mode_newsletter`/`portal_errors_line`; `deliver.ts`; `newsletter-sends.ts`; `newsletter.ts` `withNewsletterRead` and the unsubscribe `DELETE`; `editions.ts`; `digests.ts`; `run-send.ts`; `door.ts`; `public-form.ts`; `newsletter-page.tsx`; `list-mail.ts`; `render.ts`; `run-notify-failure.ts`; `engine-line-fixtures.ts`; `units.test.ts` (`TimeoutStartSec` pin); `ad-ops-root` `cmd_runs`; runbook §§ 7/13/15/16; ledger H-339/H-179/H-337 |
-| `metadata-guard.mjs inspect` + `mark-researched` | `changed: true`, status `preparing` |
-| lint / typecheck / unit / build / smoke / e2e | not run: docs-only step, no code changed (baseline on main at `0c33ee0` per the contract, inherited, not re-measured) |
-| Live DB / server | not touched. The server's Caddy Variant A file path is taken from the runbook, not observed (production-only) |
+| Success Criteria ↔ Progress mapping (python check over `plan.md`) | one-to-one in every phase. Counts: 1: 13/13, 2: 7/7, 3: 7/7, 4: 7/7, 5: 10/10, 6: 11/11 |
+| `metadata-guard.mjs inspect` + `mark-planned` | `changed: true`, status `planned` |
+| `roadmap.md` lookup | no item with Change ID `audit-batch-2026-12`, so the roadmap is untouched (non-roadmap fix) |
+| CI log lines cited by the `(CI at ship)` rows | read from `.ci-local/60319ca4eda53d5d1eab4de4771cabc2b581244e/`: gate `Test Files  250 passed (250)`, ops-check `ALL PASSED`, e2e `142 passed (2.9m)` |
+| Anchor checks | done by direct reads: `mode_check` budget comment (595/660 s), `units.test.ts` `["11min"]`, `ad-ops-root` `newsletter:12`, `step` capture `2>&1`, `NEWSLETTER_USAGE_PREDATES`, `run-notify-failure.ts` sentences and the check branch |
+| Lint / typecheck / unit / build / smoke / e2e | not run: docs-only step, no code changed. The baseline on main at `0c33ee0` comes from the contract and was not re-measured |
 
 ## 4. Next command
 
-`/10x-plan audit-batch-2026-12`
+`/10x-plan-review audit-batch-2026-12`
 
 ## 5. Open
 
-- Phases proposed in research § „Proposed phase grouping”:
-  1. OB-426 + OB-417 + OB-431, tdd;
-  2. OB-392 + OB-403, tdd;
-  3. OB-427 + OB-428 + OB-424, tdd;
-  4. OB-416, tdd;
-  5. OB-429 + OB-418 + OB-430, tdd, the only one touching a route (`Full e2e in phase gate: yes`);
-  6. OB-432 + runbook `Deploy` wording + follow-up closures, impl.
+**Phases**
 
-  No phase changes rendered UI.
-- Check-unit budget:
-  - The new step (30 s) plus the OB-416 exec (~15 s) break the 595/660 s sum in the `mode_check` comment.
-  - The plan must raise `ai-digest-check.service` `TimeoutStartSec` (recommended 13 min) and update `deploy/systemd/units.test.ts` and the comment in the same phase.
-- DESIGN-GAP copy (owner `[human]` rows in the plan), all in `src/core/run-notify-failure.ts`:
+| # | Phase | Driver | Full e2e in phase gate |
+|---|---|---|---|
+| 1 | List after a manual send | tdd | no |
+| 2 | Uncertain editions | tdd | no |
+| 3 | List-run words | tdd | no |
+| 4 | Served-URL check | tdd | no |
+| 5 | Doors and counters | tdd | yes |
+| 6 | Test, docs and seam sweep | impl | no |
+
+Phases 1, 2 and 4 all edit `mode_check`, `src/core/run-notify-failure.ts` and `deploy/systemd/ai-digest-run.test.ts`. Run them strictly in order.
+
+**`[human]` rows for the Step 6 session (all `blocks: none`)**
+
+- `[human-review]` decisions: rows 1.10, 2.6, 3.7, 4.6, 5.8, 5.9.
+- DESIGN-GAP sentences in `src/core/run-notify-failure.ts`: rows 1.11, 1.12, 2.7, 4.7, 5.10.
   - `FRIDAY_SENTENCE["send-error"|"send-not-built"|"edition-uncertain"]`;
-  - new `CHECK_SENTENCE["newsletter-missing"|"edition-orphaned"|"portal-url"]`;
+  - `CHECK_SENTENCE["newsletter-missing"|"edition-orphaned"|"portal-url"]`;
   - `DOOR_FAILED_CLAUSE`, `ORIGIN_MISMATCH_CLAUSE`.
-- Unverified detail:
-  - A new `reason=no_one_click_field` may need a row in `src/core/portal/journal-emitters-scan.test.ts` `TEMPLATES`/`STATE_WORDS`.
-  - The plan checks it in phase 5.
-- Follow-ups to close with evidence:
-  - `2026-11-29-two-weekly-editions` #9: `run-send.ts` `sentByTheWeekRow` filter.
-  - `2026-11-30-tester-request-form` #2: already closed.
-- Follow-up `2026-11-29-audit-m3-fixes` `mv -fT`: fires only if OB-416 falls back to option (b).
-- No `QUESTION:` lines.
+- Post-ship checks:
+  - row 6.9: reinstall, then the owner enables `ai-digest-tuesday.timer`;
+  - row 6.10: the first 09:15 check line;
+  - row 6.11: the first Tuesday 2026-12-08 and Friday 2026-12-11 lines.
+
+**Unverified details the implementing phases settle**
+
+- Phase 5: whether `reason=no_one_click_field` needs a `src/core/portal/journal-emitters-scan.test.ts` row.
+- Phase 2: the write order of `editions.markSent` and `createWeekMirror` must copy the `sendOne` sent branch (`src/core/run-send.ts`).
+- Phase 4: the server Caddy file paths come from the runbook and were not observed. Any deviation reads `unknown`, never an alarm.
+
+**Follow-ups**
+
+- Phase 6 creates `follow-ups/review-fixes.md` with deferred OB-414, OB-401, OB-409, OB-410, each with a `Trigger:`.
+- Phase 6 marks these closed:
+  - `2026-12-03-newsletter-delivery-audit-fixes` #1;
+  - `2026-11-27-digest-always-one-pick` #2;
+  - `2026-11-29-two-weekly-editions` #9.
+
+No `QUESTION:` lines.
 
 ## 6. Autonomous decisions
 
-1. **OB-426 engine question = new read-only `newsletter check` subcommand plus `withNewsletterSendsRead`, step `secrets=no`, 30 s.**
-   - Rejected:
-     - passing `portal.env` to the check: unnecessary, since the store reads need no env;
-     - sentence only: the check can read the stores within its budget, so change.md decision 2's fallback does not trigger.
-   - Would change: the plan finding the budget unfixable without a unit bump the owner refuses. Then sentence only, `[human-review]`.
-2. **OB-416 = (a'): the portal's own `PORTAL_PUBLIC_URL` host via `docker exec` against the Caddy site file's first line, or the Variant B drop-in.** Words `portal_url=ok|mismatch|unknown`; only `mismatch` alarms.
-   - Rejected:
-     - (a) as written: the drop-in does not exist in Variant A;
-     - (b) streak stamp: blind to list-mail links nobody clicked; kept as the fallback;
-     - (c) external fetch: network-dependent false alarms.
-   - Would change: the owner reporting a different site-file path or layout on the server, then (b). `[human-review]`: new check reason, reads a server file the run has not observed.
-3. **OB-424 confirmed in, signal only.** K = 3 consecutive `rejected` editions per `subscriber_key`, on its own engine line, exit unchanged.
-   - Why: rows suffice (about 10 editions retained), and the key resets on re-signup.
-   - Would change: the owner wanting a mail on dead addresses (raise exit) or automatic removal. `[human-review]`.
-4. **OB-392 `send --confirm` writes `sent_at = send_started_at` and also accepts a legacy `YYYY-Www` with no editions.**
-   - Rejected: `now`. It could push an old edition to the list on a later list start.
-   - Would change: the owner wanting a confirmed edition never to reach the list. Then the list skips editions confirmed by hand, which needs a marker. `[human-review]`.
-5. **OB-427/OB-428/OB-424 share one extra `run: mode=newsletter …` copy line shape; the counts line and `NEWSLETTER_SEND_ERE` stay byte-equal.** Raise the `ad-ops-root` `newsletter:` tail to 18.
-   - Would change: the plan preferring separate lines per word. That is fine if the tail is raised accordingly.
-6. **OB-418 kept in.** Research shows only script noise is removed: browsers' `Origin: null` is already uncounted. `[human-review]` stays from change.md decision 6, because H-339 names OB-418 only within a range.
-7. **No scope move.** Twelve in, OB-424 now in, four deferred as in change.md. Would change: the plan sizing the slice beyond one run. Then drop OB-424, OB-418, OB-417 first.
+The plan's `## Autonomous decisions` has the full list (1–11). Summary:
+
+1. **The skill's interview was decided in place** (contract rule 1). Complexity MEDIUM, zero questions. change.md, research and the ledger settle every choice, and the phase structure is research's proposal.
+2. **Six phases in research's order, no `e2e` phase.** No new browser-level risk. Phase 5 is the only full-E2E phase.
+   - Would change: phase 1 proving too large for one agent. Then split it into engine and wrapper halves, both before phase 2.
+3. **`TimeoutStartSec=13min` once, in phase 1**, sized for phases 1 and 4 (670 of 780 s).
+4. **One `run: mode=newsletter detail …` copy line.**
+   - `ad-ops-root` tails go to `newsletter:18` and `check:60` in phase 3, because phases 1 and 4 add check lines.
+5. **`[human-review]` decisions**:
+   - OB-426 reason `newsletter-missing`;
+   - OB-416 (a') `portal-url`;
+   - OB-424 signal only;
+   - `send --confirm` `sent_at = send_started_at`;
+   - OB-430 copy only;
+   - OB-418 narrowing, which reverses follow-up 6 of `2026-12-01-audit-s09-fixes`.
+
+   Each has a `[human]` Progress row.
+6. **No roadmap edit** (non-roadmap fix).
