@@ -14,7 +14,7 @@ never edited.
 | Commits | 3 on the branch after `ce38697`: change identity, research, `docs(demo-account): plan` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
-| Progress rows remaining | 58 (`grep -c '^- \[ \]' plan.md`), none ticked |
+| Progress rows remaining | 54 (`grep -c '^- \[ \]' plan.md`), none ticked |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
