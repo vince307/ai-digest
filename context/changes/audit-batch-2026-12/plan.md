@@ -112,6 +112,12 @@ an open issue” — binds phase 5's full E2E and every `(CI at ship)` row.
   `2026-11-29-audit-m3-fixes` `readBoundedBody` and `mv -fT` (no `public-form.ts` or `write_stamp` edit),
   `2026-12-02-newsletter-delivery` #1, #2, #4, `2026-12-01-audit-s09-fixes` #4.
 - No roadmap status edit (non-roadmap fix; `roadmap.md` has no item with this Change ID).
+- Fired follow-ups deferred with reason (plan-review F5): `2026-11-23-wrapper-alarm-gaps` „Retry count on `send: recipients=`”
+  (trigger: any change touching `run-send.ts`; phase 2 does) — its later restatement in `2026-11-29-audit-m3-fixes`
+  narrowed the trigger to a slice that edits the `send: recipients=` line, which `--confirm` does not touch;
+  `2026-11-13-portal-backup-watch` #1 (digest-oriented check intro; trigger: the next edit of `notify-failure`) — the
+  owner kept the INTRO text on 2026-11-25 (daily-guardian row 4.8, comment in the check branch) and chose „Powody:” plus
+  per-reason sentences, which `CHECK_SENTENCE` extends; phase 6 records both in the new follow-ups file with their reason.
 
 ## Implementation Approach
 
@@ -165,8 +171,10 @@ reads) with `check.test.ts`, `src/core/db/editions.ts` (`withEditionsRead` keeps
 
 **Contract**: `USAGE` = `usage: newsletter counts | remove <address> | prune | send | check`. Order: editions
 `latestSent()` (none → `skipped reason=no_edition`; older than `LIST_STALE_MS` → `skipped reason=stale`), then
-`newsletter.db` confirmed count (absent → `skipped reason=no_store`; 0 → `skipped reason=no_subscribers`), then the sends
-rows for that edition (absent store → 0 rows). One stdout line:
+`newsletter.db` count of subscribers confirmed **at or before the edition's `sent_at`** (`state = 'confirmed' AND
+confirmed_at <= <sentAt>`, both ISO strings; plan-review F2: a first subscriber who confirms after a list run that said
+`no_subscribers` must not read as a missed list) (absent → `skipped reason=no_store`; 0 → `skipped reason=no_subscribers`),
+then the sends rows for that edition (absent store → 0 rows). `confirmed=` prints that bounded count. One stdout line:
 `newsletter: check edition=<label|none> confirmed=<n> rows=<n> result=<ok|missing|skipped>[ reason=<no_edition|stale|no_store|no_subscribers>]`.
 `missing` = confirmed > 0 and rows = 0 inside the window. Store fault: stderr
 `newsletter: check store=<busy|unavailable> db=<editions|newsletter|sends>[ | <CODE>]`, exit 2. Exit 0 ok/skipped, 1
@@ -184,7 +192,12 @@ result line → `NEWSLETTER_CHECK=<ok|missing|skipped>`; usage line matching
 `^usage: newsletter counts \| remove <address> \| prune( \| send)?$` with exit 2 → `predates`; the `store=` line →
 `busy|unavailable`; anything else → `unknown`. It prints `run: mode=check newsletter_check=<word>`; only `missing`
 calls `check_fail newsletter-missing`. The step's own non-zero exit must not raise `WORST` beyond what the word decides
-(exit 1 is the `missing` signal, exit 2 a notice). Fixture ERE copies kept equal by the `toContain` test (the
+(exit 1 is the `missing` signal, exit 2 a notice). Mechanism (plan-review F1; `step` raises `WORST` unconditionally from
+`rc` and deletes `OUT_FILE` before returning): parse the capture inside `step` (from `check_alerts`, keyed on the step
+name `newsletter-check`, into a global `NEWSLETTER_CHECK`), and in `mode_check` save `WORST` before the step and restore
+it right after (`local w=$WORST; step newsletter-check …; WORST=$w`), so `predates`, `busy`, `unavailable`, `unknown`
+(including a timeout `rc` 124/137 or a `docker run` failure) leave the check's exit and alarm untouched; only the reason
+`newsletter-missing` raises `WORST` to 1 through the existing `RUN_REASONS` rule. Fixture ERE copies kept equal by the `toContain` test (the
 `CHECK_ORPHANED_ERE` pattern); the real engine lines of item 2 match it.
 
 #### 4. Check budget
@@ -229,8 +242,8 @@ command; `TimeoutStartSec=13min`.
 #### Automated Verification:
 
 - `newsletter-sends.test.ts`: `withNewsletterSendsRead` on an absent path answers `none` and the path stays absent; on a populated temp store counts one edition's rows; a locked writer → `busy` with a code.
-- `check.test.ts` / `run-newsletter.test.ts`: each branch prints its exact line and exit — no edition, stale (36 h + 1 min), no store, 0 confirmed, confirmed with rows → `ok`, confirmed without rows → `missing` exit 1, an editions/newsletter/sends fault → stderr `store=… db=…` exit 2; the usage line names `check`; no address in any output.
-- `ai-digest-run.test.ts` (fake docker): `check` mode with a stubbed `missing` line → `run: mode=check newsletter_check=missing` and `reasons=…newsletter-missing`, exit ≥ 1; `ok`/`skipped` → no reason; the previous image's usage line with exit 2 → `newsletter_check=predates`, no reason; a `store=busy` line → `newsletter_check=busy`, no reason; the step is called without `--env-file`.
+- `check.test.ts` / `run-newsletter.test.ts`: each branch prints its exact line and exit — no edition, stale (36 h + 1 min), no store, 0 confirmed, confirmed with rows → `ok`, confirmed without rows → `missing` exit 1, a subscriber confirmed only after the edition's `sent_at` is not counted (alone: `skipped reason=no_subscribers`, exit 0), an editions/newsletter/sends fault → stderr `store=… db=…` exit 2; the usage line names `check`; no address in any output.
+- `ai-digest-run.test.ts` (fake docker): `check` mode with a stubbed `missing` line → `run: mode=check newsletter_check=missing` and `reasons=…newsletter-missing`, exit ≥ 1; `ok`/`skipped` → no reason; the previous image's usage line with exit 2 → `newsletter_check=predates`, no reason; a `store=busy` line → `newsletter_check=busy`, no reason; a step timeout or empty output → `newsletter_check=unknown`, no reason; in every non-`missing` row (`ok`, `skipped`, `predates` with step exit 2, `busy`, `unknown`) the check ends `alert=no` and `run: mode=check exit=0` when no other reason is set (the step's exit never reaches `WORST`); the step is called without `--env-file`.
 - Fixture equality: the wrapper's `NEWSLETTER_CHECK_ERE` and predates ERE equal `deploy/engine-line-fixtures.ts`; real lines from `check.ts` match and the `send` counts line does not.
 - `units.test.ts` pins `TimeoutStartSec=13min` for `ai-digest-check.service`.
 - `run-notify-failure.test.ts`: a check mail with `newsletter-missing` and with `edition-orphaned` carries the `CHECK_SENTENCE` text (not the Friday one); Friday/Tuesday mails with `send-error`/`send-not-built` carry the list hint; the new key-subset test is green and the FRIDAY_SENTENCE key-equality test still green.
@@ -272,7 +285,7 @@ OB-392, OB-403; closes follow-up `2026-11-29-two-weekly-editions` #9 with eviden
 **Contract**: `send --confirm <YYYY-Www-d|YYYY-Www>`; no SMTP configuration is read or required. Edition label: refused
 unless the row exists and `editionSendState(...) === "uncertain"`; then `editions.markSent(label, T)` and
 `createWeekMirror(db).sent(week, T, null)` in the same order and fault handling the normal sent branch of `sendOne`
-uses, with `T` = the row's `send_started_at`. Legacy `YYYY-Www`: accepted only when the week has no edition rows and
+uses, with `T` = the `View`'s `sendStartedAt` (`ed.sendStartedAt ?? weekRow?.sendStartedAt`, as `view()` in `sendOne` builds it): the edition's own marker, or, for an edition whose `uncertain` state comes from `startedByTheWeek` (a send the previous image started on the week after this edition was built), the week row's marker. The `uncertain` state guarantees one of them is non-null; a null `T` is refused (`not uncertain`), never written (plan-review F3: an edition never started can never be confirmed). The state is re-read and both writes happen inside one `.immediate()` transaction, like `beginSend`. `--confirm` takes exactly one label (`--confirm --tuesday`, no label or a second argument → usage, exit 2). Legacy `YYYY-Www`: accepted only when the week has no edition rows and
 its week row is uncertain (`send_started_at` set, `sent_at` null) → the week row's `markSent(week, T)`. A bare week of
 a week with editions keeps today's refusal. Lines: `send: week=<w> edition=<l> confirmed sent_at=<ts> (no mail)` /
 `send: week=<w> confirmed sent_at=<ts> (no mail)`, exit 0; `send: <tag> not uncertain (state=<word>); nothing
@@ -289,13 +302,14 @@ delivered)”.
 
 **Contract**: „Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail
 doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7).” § 7 explains both commands, that the
-confirmed edition counts from its `send_started_at`, and that inside 36 h the list may still be started by hand.
+confirmed edition counts from its `send_started_at`, that inside 36 h the list may still be started by hand, and that
+`--confirm` is run only while no Friday/Tuesday unit is active.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- `run-send.test.ts` (temp stores): an uncertain edition → confirm line, exit 0, then `editionSendState` = `sent`, the week row `sent_at` = `send_started_at`, `unsentBefore` no longer lists it, no SMTP call (transport factory never called, no mail variables set); an unsent, sent or unknown edition → `not uncertain (state=…)`, exit 1, nothing written; a legacy uncertain week with no editions → week confirm line, exit 0; a bare week of a week with editions → today's refusal; usage lists `--confirm`.
+- `run-send.test.ts` (temp stores): an uncertain edition → confirm line, exit 0, then `editionSendState` = `sent`, the week row `sent_at` = `send_started_at`, `unsentBefore` no longer lists it, no SMTP call (transport factory never called, no mail variables set); an unsent, sent or unknown edition → `not uncertain (state=…)`, exit 1, nothing written; an edition `uncertain` only through the week row (own `send_started_at` null, week row marker after its `built_at`) → confirmed with `sent_at` = the week row's `send_started_at`; a legacy uncertain week with no editions → week confirm line, exit 0; `--confirm` with no label or with `--tuesday` → usage exit 2; a bare week of a week with editions → today's refusal; usage lists `--confirm`.
 - `run-check-sent.test.ts`: after a confirm, `check-sent` for that edition prints `sent at <send_started_at>` exit 0.
 - `run-notify-failure.test.ts`: the `edition-uncertain` mail carries the new sentence.
 - Deliberate breaks, each red then restored, meta-check in handoff §3: write `sent_at = now` (the `send_started_at` equality row goes red); skip the week mirror (the week-row row goes red); drop the uncertain guard (the sent/unsent refusal rows go red).
@@ -397,10 +411,17 @@ also kills the list mail's `List-Unsubscribe` link.
 `AI_DIGEST_RUN_PULL_STAMP`. Only when the portal unit is enabled and active (after `portal_line`): `run timeout 15 docker
 exec ai-digest-portal node -e '<fixed text>'` printing the lower-case host (with port, if any) of
 `process.env.PORTAL_PUBLIC_URL` or nothing; accepted only if it matches `^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$`. Served
-domain: the first token of the site file's first non-comment line with a trailing `{` removed; when it is
-`{$AI_DIGEST_PORTAL_DOMAIN}`, the value of `Environment=AI_DIGEST_PORTAL_DOMAIN=` in the drop-in. Compare lower-cased
-host names (a `:443` port is ignored). Line `run: mode=check portal_url=<ok|mismatch|unknown|not-enabled>` — no host is
-ever printed; only `mismatch` calls `check_fail portal-url`. The `mode_check` budget comment adds the 15 s (670 s of
+domain: the site address list of the file's first line that is neither blank nor a comment, i.e. everything before
+its opening `{`, split on commas and spaces (Caddy allows `a.example, www.a.example {` and `https://a.example {`); each
+address loses an optional `https://` and a `:443`; when the list is exactly `{$AI_DIGEST_PORTAL_DOMAIN}`, the value of
+`Environment=AI_DIGEST_PORTAL_DOMAIN=` in the drop-in. Any address that then fails the same host regex (a wildcard, a
+path, another placeholder, `http://`, a missing `{`) makes the word `unknown`, never `mismatch` (plan-review F4: a parse
+miss must not alarm daily). Compare lower-cased host names; `ok` when the portal host equals any listed address,
+`mismatch` only when every address parsed and none equals it. Line
+`run: mode=check portal_url=<ok|mismatch|unknown|not-enabled>[ cause=<site_file|dropin|exec|parse>]` (`cause=` only on
+`unknown`, so a wrong server path is visible in `ssh ad-ops runs` instead of a silent pass) — no host is ever printed;
+only `mismatch` calls `check_fail portal-url`. An enabled but inactive portal reads `unknown cause=exec` (the reason
+`portal` already alarms). The `mode_check` budget comment adds the 15 s (670 s of
 780 s).
 
 #### 2. Sentence (DESIGN-GAP) and runbook
@@ -415,7 +436,7 @@ i zrestartuj portal (runbook § 16).” § 16 names both file paths, the four wo
 
 #### Automated Verification:
 
-- `ai-digest-run.test.ts` (fake docker, temp files): Variant A file with the same host → `portal_url=ok`; another host → `portal_url=mismatch`, `reasons=…portal-url`, exit ≥ 1; Variant B placeholder + drop-in value equal → `ok`; missing site file, unreadable drop-in, exec failure, empty or malformed exec output → `unknown`, no reason; portal not enabled → `not-enabled`, no exec call; upper-case and `:443` variants compare equal; no host string appears in any `run:` line.
+- `ai-digest-run.test.ts` (fake docker, temp files): Variant A file with the same host → `portal_url=ok`; another host → `portal_url=mismatch`, `reasons=…portal-url`, exit ≥ 1; Variant B placeholder + drop-in value equal → `ok`; missing site file, unreadable drop-in, exec failure, empty or malformed exec output → `unknown` with `cause=site_file|dropin|exec` respectively, no reason; a two-address list `other.example, Portal.Example {` → `ok`; `https://portal.example {` → `ok`; a wildcard or unparsable first line → `unknown cause=parse`, no reason; portal not enabled → `not-enabled`, no exec call; upper-case and `:443` variants compare equal; no host string appears in any `run:` line.
 - `run-notify-failure.test.ts`: a check mail with `portal-url` carries the sentence; the phase-1 key-subset test green with the new key.
 - `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
 - Deliberate breaks, each red then restored, meta-check in handoff §3: compare case-sensitively (the upper-case row goes red); let `unknown` call `check_fail` (the missing-file row goes red); echo the host into the line (the no-host row goes red).
@@ -539,7 +560,7 @@ entries this change closes; touched modules' comments
 
 **Intent**: deferred findings stay findable; closed entries name their evidence; no stale text is left by phases 1–5.
 
-**Contract**: new file with OB-414, OB-401, OB-409, OB-410, each with a `Trigger:` line (change.md table). Mark closed:
+**Contract**: new file with OB-414, OB-401, OB-409, OB-410, each with a `Trigger:` line (change.md table), plus the two fired-but-deferred entries of „What We're NOT Doing” (wrapper-alarm-gaps retry count, portal-backup-watch #1) with their reason. Mark closed:
 `2026-12-03-newsletter-delivery-audit-fixes` #1 (OB-424 signal, phase 3 sha), `2026-11-27-digest-always-one-pick` #2
 (this phase), `2026-11-29-two-weekly-editions` #9 (evidence: `run-send.ts` `sentByTheWeekRow`). Seam-sweep greps
 recorded in handoff §3 over `src/`, `deploy/`, `AGENTS.md`: `Wcześniejsze wydanie`, `FRIDAY_SENTENCE["edition-orphaned"]`
@@ -624,6 +645,11 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
   twice; the journal shows the list run's own counts line.
 - A check run between deploy and reinstall has none of the new words (old wrapper); harmless.
 - Two extra `run:` lines per check: `check:60` keeps about the same depth as before.
+- `send --confirm` run while a send of the same edition is still in flight (marker set, mail not yet answered) marks it
+  sent; if that send then fails, the edition stays `sent` without a delivered mail. The command is the owner's, run after
+  checking the inbox; runbook § 7 says to run it only when no Friday/Tuesday unit is active (plan-review F6).
+- A Caddy site file the parser cannot read reads `portal_url=unknown cause=…` every day without an alarm; row 6.10 (first
+  check after the reinstall must show `portal_url=ok`) is the one place a wrong path is caught.
 
 ## Autonomous decisions
 
@@ -658,6 +684,12 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
     research and the owner's ledger settle every choice; product reversals tagged above); phase structure approved as
     proposed by research. No roadmap edit (`roadmap.md` has no item with this Change ID).
 
+12. **Plan-review fixes applied in place** (`reviews/plan-review.md` F1–F6): the check step's exit kept out of `WORST`
+    (save/restore, parse inside `step`); `newsletter check` counts only subscribers confirmed by the edition's `sent_at`;
+    `send --confirm` takes `T` from the `View` (own marker else the week row's), never null, in one immediate
+    transaction; the Caddy address list parsed with `unknown cause=` on any miss; two fired follow-ups deferred with
+    reason. Would change: the owner reading `newsletter-missing` as wanted for late confirmers too.
+
 ## Progress
 
 > Convention: `- [ ]` pending, `- [x]` done. Append ` — <commit sha>` when a step lands. Do not rename step titles. See `references/progress-format.md`.
@@ -667,8 +699,8 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 #### Automated
 
 - [ ] 1.1 `newsletter-sends.test.ts`: `withNewsletterSendsRead` on an absent path answers `none` and the path stays absent; on a populated temp store counts one edition's rows; a locked writer → `busy` with a code.
-- [ ] 1.2 `check.test.ts` / `run-newsletter.test.ts`: each branch prints its exact line and exit — no edition, stale (36 h + 1 min), no store, 0 confirmed, confirmed with rows → `ok`, confirmed without rows → `missing` exit 1, an editions/newsletter/sends fault → stderr `store=… db=…` exit 2; the usage line names `check`; no address in any output.
-- [ ] 1.3 `ai-digest-run.test.ts` (fake docker): `check` mode with a stubbed `missing` line → `run: mode=check newsletter_check=missing` and `reasons=…newsletter-missing`, exit ≥ 1; `ok`/`skipped` → no reason; the previous image's usage line with exit 2 → `newsletter_check=predates`, no reason; a `store=busy` line → `newsletter_check=busy`, no reason; the step is called without `--env-file`.
+- [ ] 1.2 `check.test.ts` / `run-newsletter.test.ts`: each branch prints its exact line and exit — no edition, stale (36 h + 1 min), no store, 0 confirmed, confirmed with rows → `ok`, confirmed without rows → `missing` exit 1, a subscriber confirmed only after the edition's `sent_at` is not counted (alone: `skipped reason=no_subscribers`, exit 0), an editions/newsletter/sends fault → stderr `store=… db=…` exit 2; the usage line names `check`; no address in any output.
+- [ ] 1.3 `ai-digest-run.test.ts` (fake docker): `check` mode with a stubbed `missing` line → `run: mode=check newsletter_check=missing` and `reasons=…newsletter-missing`, exit ≥ 1; `ok`/`skipped` → no reason; the previous image's usage line with exit 2 → `newsletter_check=predates`, no reason; a `store=busy` line → `newsletter_check=busy`, no reason; a step timeout or empty output → `newsletter_check=unknown`, no reason; in every non-`missing` row (`ok`, `skipped`, `predates` with step exit 2, `busy`, `unknown`) the check ends `alert=no` and `run: mode=check exit=0` when no other reason is set (the step's exit never reaches `WORST`); the step is called without `--env-file`.
 - [ ] 1.4 Fixture equality: the wrapper's `NEWSLETTER_CHECK_ERE` and predates ERE equal `deploy/engine-line-fixtures.ts`; real lines from `check.ts` match and the `send` counts line does not.
 - [ ] 1.5 `units.test.ts` pins `TimeoutStartSec=13min` for `ai-digest-check.service`.
 - [ ] 1.6 `run-notify-failure.test.ts`: a check mail with `newsletter-missing` and with `edition-orphaned` carries the `CHECK_SENTENCE` text (not the Friday one); Friday/Tuesday mails with `send-error`/`send-not-built` carry the list hint; the new key-subset test is green and the FRIDAY_SENTENCE key-equality test still green.
@@ -687,7 +719,7 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 2.1 `run-send.test.ts` (temp stores): an uncertain edition → confirm line, exit 0, then `editionSendState` = `sent`, the week row `sent_at` = `send_started_at`, `unsentBefore` no longer lists it, no SMTP call (transport factory never called, no mail variables set); an unsent, sent or unknown edition → `not uncertain (state=…)`, exit 1, nothing written; a legacy uncertain week with no editions → week confirm line, exit 0; a bare week of a week with editions → today's refusal; usage lists `--confirm`.
+- [ ] 2.1 `run-send.test.ts` (temp stores): an uncertain edition → confirm line, exit 0, then `editionSendState` = `sent`, the week row `sent_at` = `send_started_at`, `unsentBefore` no longer lists it, no SMTP call (transport factory never called, no mail variables set); an unsent, sent or unknown edition → `not uncertain (state=…)`, exit 1, nothing written; an edition `uncertain` only through the week row (own `send_started_at` null, week row marker after its `built_at`) → confirmed with `sent_at` = the week row's `send_started_at`; a legacy uncertain week with no editions → week confirm line, exit 0; `--confirm` with no label or with `--tuesday` → usage exit 2; a bare week of a week with editions → today's refusal; usage lists `--confirm`.
 - [ ] 2.2 `run-check-sent.test.ts`: after a confirm, `check-sent` for that edition prints `sent at <send_started_at>` exit 0.
 - [ ] 2.3 `run-notify-failure.test.ts`: the `edition-uncertain` mail carries the new sentence.
 - [ ] 2.4 Deliberate breaks, each red then restored, meta-check in handoff §3: write `sent_at = now` (the `send_started_at` equality row goes red); skip the week mirror (the week-row row goes red); drop the uncertain guard (the sent/unsent refusal rows go red).
@@ -717,7 +749,7 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 4.1 `ai-digest-run.test.ts` (fake docker, temp files): Variant A file with the same host → `portal_url=ok`; another host → `portal_url=mismatch`, `reasons=…portal-url`, exit ≥ 1; Variant B placeholder + drop-in value equal → `ok`; missing site file, unreadable drop-in, exec failure, empty or malformed exec output → `unknown`, no reason; portal not enabled → `not-enabled`, no exec call; upper-case and `:443` variants compare equal; no host string appears in any `run:` line.
+- [ ] 4.1 `ai-digest-run.test.ts` (fake docker, temp files): Variant A file with the same host → `portal_url=ok`; another host → `portal_url=mismatch`, `reasons=…portal-url`, exit ≥ 1; Variant B placeholder + drop-in value equal → `ok`; missing site file, unreadable drop-in, exec failure, empty or malformed exec output → `unknown` with `cause=site_file|dropin|exec` respectively, no reason; a two-address list `other.example, Portal.Example {` → `ok`; `https://portal.example {` → `ok`; a wildcard or unparsable first line → `unknown cause=parse`, no reason; portal not enabled → `not-enabled`, no exec call; upper-case and `:443` variants compare equal; no host string appears in any `run:` line.
 - [ ] 4.2 `run-notify-failure.test.ts`: a check mail with `portal-url` carries the sentence; the phase-1 key-subset test green with the new key.
 - [ ] 4.3 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
 - [ ] 4.4 Deliberate breaks, each red then restored, meta-check in handoff §3: compare case-sensitively (the upper-case row goes red); let `unknown` call `check_fail` (the missing-file row goes red); echo the host into the line (the no-host row goes red).
