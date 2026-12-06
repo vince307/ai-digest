@@ -612,7 +612,7 @@ changes. A rollback to the previous image is safe (combination table above). `de
 
 - [ ] 1.7 [human] Decision 1 `[human-review]`: `send --confirm` writes `sent_at` = the confirm time (late list delivery instead of a silent skip). This reverses decision 4 of `audit-batch-2026-12` and supersedes its unticked row 2.6 — blocks: none
 - [ ] 1.8 [human] DESIGN-GAP: accept the list hint appended to `FRIDAY_SENTENCE["edition-uncertain"]` — blocks: none
-- [ ] 1.9 [reviewer] Runbook § 7 says `sent_at` = confirm time, the 36 h window from the confirm and the run-active refusal; no sentence still claims `send_started_at`
+- [x] 1.9 [reviewer] Runbook § 7 says `sent_at` = confirm time, the 36 h window from the confirm and the run-active refusal; no sentence still claims `send_started_at` — reviewed 93d395d0 (fixes in the impl-review commit: F1, F3, F4)
 
 ### Phase 2: Partial list (`result=partial`)
 
@@ -650,7 +650,7 @@ changes. A rollback to the previous image is safe (combination table above). `de
 
 - [ ] 3.10 [human] Decision 3 `[human-review]`: accept the new 09:15 check reasons `demo-db` and `demo-lost` (stamp `demo-configured`, written on the first `ok` after the first demo link request) — blocks: none
 - [ ] 3.11 [human] DESIGN-GAP: accept `CHECK_SENTENCE["demo-db"]` — blocks: none
-- [ ] 3.12 [reviewer] Runbook § 16 lists `run: mode=check demo_db=`, `portal_demo_db=`, both reasons, the stamp and the new `prod-verify.sh` notice
+- [x] 3.12 [reviewer] Runbook § 16 lists `run: mode=check demo_db=`, `portal_demo_db=`, both reasons, the stamp and the new `prod-verify.sh` notice — reviewed 93d395d0 (fixes in the impl-review commit: F1, F3, F4)
 
 ### Phase 4: Lost demo link in `door_failed=`, docs, follow-ups and seam sweep
 
@@ -666,7 +666,7 @@ changes. A rollback to the previous image is safe (combination table above). `de
 #### Manual
 
 - [ ] 4.7 [human] DESIGN-GAP: accept the new `DOOR_FAILED_CLAUSE` — blocks: none
-- [ ] 4.8 [reviewer] Seam sweep: no stale comment, sentence, ERE copy or key order left by phases 1–3; `AGENTS.md` and `deploy/README.md` match the code for every new word; follow-ups file closes and records as listed
+- [x] 4.8 [reviewer] Seam sweep: no stale comment, sentence, ERE copy or key order left by phases 1–3; `AGENTS.md` and `deploy/README.md` match the code for every new word; follow-ups file closes and records as listed — reviewed 93d395d0 (fixes in the impl-review commit: F1, F3, F4)
 - [ ] 4.9 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  267 passed (267)` seen in `scripts/ci-local.sh --log 6ad6debfc86e6fe305f5b50fabea1f472a2b89db gate`, expected 267 + the new test files of this change
 - [ ] 4.10 [reviewer] (CI at ship) ci-local ops-check: installer container test and shellcheck — line `ALL PASSED` seen in `scripts/ci-local.sh --log 6ad6debfc86e6fe305f5b50fabea1f472a2b89db ops-check`
 - [ ] 4.11 [reviewer] (CI at ship) ci-local e2e: the whole Playwright suite — regex `[0-9]+ passed \(`, line `153 passed (3.4m)` seen in `scripts/ci-local.sh --log 6ad6debfc86e6fe305f5b50fabea1f472a2b89db e2e`, no `flaky` line
