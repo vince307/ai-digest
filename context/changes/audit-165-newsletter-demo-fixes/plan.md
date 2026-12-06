@@ -326,7 +326,9 @@ missing from a surface (audit root cause 3).
 `demo_db=absent` → `demo: "absent"`, no reason; `demo_db=DB_TOO_OLD` → quiet; an older image with no `demo_db=` line →
 `unknown`, no reason (the rollback proof of the new `deploy/`). The enumerating test reads the names from
 `readiness.ts` (`/line\("([a-z]+_db)"/g`) and asserts, per name, that the wrapper text holds `<name>=*` and
-`PORTAL_<NAME>`, `ad-ops-root` holds `<name>=*` and `echo "portal_<name>=`, and `prod-verify.sh` names `portal_<name>`
+`PORTAL_<NAME>`, a `run: mode=check` echo carrying `<name>=$PORTAL_<NAME>` and an alarm arm `check_fail <name with `-`
+for `_`>` (plan review F1: the audit's root cause is a store missing from the check line and the alarm, not only from the
+parser), `ad-ops-root` holds `<name>=*` and `echo "portal_<name>=`, and `prod-verify.sh` names `portal_<name>`
 in a key array. Any name that legitimately misses a surface goes into an explicit exception list with a reason.
 
 #### 2. Wrapper
@@ -347,7 +349,9 @@ naming demo beside guests and newsletter.
 
 **Contract**: `demo_db` local (default and `unknown` reset), the case arm, `echo "portal_demo_db=$demo_db"` after
 `portal_editions_db=`; the test asserts `portal_landing=` directly after `portal_demo_db=` and the fixture loop compares
-`portal_demo_db=` with `f.demo ?? "unknown"`.
+`portal_demo_db=` with `f.demo ?? "unknown"`. Blast radius (plan review F4): every hard-coded status sequence in
+`deploy/ops/ad-ops.test.ts` (`PORTAL_NONE`, the `portal=disabled|not-found|other` and `ready=unknown` sequences,
+`M3_UNKNOWN`/`M3_UNKNOWN_KEYS` users) gains `portal_demo_db=unknown` before `portal_landing=`; the M-3 helpers stay four keys.
 
 #### 4. `prod-verify.sh`
 
@@ -361,7 +365,8 @@ notice `prod-verify: portal_demo_db missing (ad-ops-root not reinstalled yet); d
 #### 5. Owner-side lines
 
 **File**: `src/app/dashboard/demo-tile.tsx` (`demoTileFor`), `src/app/guests/guests-props.ts` (`contactsProps`), their
-tests, `src/core/portal/journal-emitters-scan.test.ts` (`TEMPLATES`)
+tests (`src/app/dashboard/dashboard.demo-props.test.ts`, `src/app/guests/guests-props.demo-props.test.ts`, or a sibling
+test file beside each), `src/core/portal/journal-emitters-scan.test.ts` (`TEMPLATES`)
 
 **Intent**: the „Niedostępne”/„Silnik pracuje” states leave one journal line (pattern `subscribersView`).
 
@@ -378,7 +383,9 @@ in `STATE_WORDS` (a busy store is a state, OB-446's rule). No rendered change.
 (`run: mode=check demo_db=<słowo>`): wejścia demo i „Kontakty demo” nie działają — sprawdź `ssh ad-ops status`
 (`portal_demo_db=`) i runbook § 16.” with `// DESIGN-GAP`. No `demo-lost` key. Runbook § 16: the new check line, the
 reasons `demo-db` and `demo-lost`, the stamp `demo-configured` and how to remove it after a deliberate reset,
-`portal_demo_db=` in the status key list, the new `prod-verify.sh` notice.
+`portal_demo_db=` in the status key list, the new `prod-verify.sh` notice; runbook § 17 (restore): `demo.db` is not in
+the snapshot (D16), so after a restore of `root/data` the next check alarms `demo-lost` by design (the contacts are gone) —
+the owner removes `/opt/ai-digest/demo-configured` once he accepts the loss (plan review F3).
 
 ### Success Criteria:
 
@@ -457,8 +464,12 @@ in its list of causes, rest unchanged, `// DESIGN-GAP`.
 
 **Contract**: closures with evidence: `audit-batch-2026-12` #7 (phase 1), #8 parts 1 and 3 (phases 2, 4; part 2
 `portal_url_line` stays, trigger kept), #2 demo part (phase 3); `2026-12-04-demo-account` #7 (this phase);
-`2026-11-17-audit-fixes-ob158` (already met: `ad-ops-root` `cmd_status` prints `backup_timer=`, `backup_ok_age=`,
-`pull_ok_age=`); `2026-11-26-summarise-failure-visibility` #4 (already met: `ADVISORY_SENTENCE["verdict-skew"]` ends with
+`2026-11-17-audit-fixes-ob158` and `2026-11-13-portal-login-readiness` „db-offsite-backup #4 still open” (both already
+met: `ad-ops-root` `cmd_status` prints `backup_timer=`, `backup_ok_age=`, `pull_ok_age=`); `2026-11-29-audit-m3-fixes`
+re-armed „landing-gates F10” (Trigger: next edit of `portal_state`, fired by phase 3; already met: `portal_state` calls
+`portal_landing` only when `ready` is `yes|no`, comment `landing-gates F10`); `2026-11-13-portal-login-readiness` „Two
+readiness parsers kept in step by hand” (not fired — the body format is unchanged — but `readiness-names.test.ts` now binds
+the store names; record as addressed, plan review F2); `2026-11-26-summarise-failure-visibility` #4 (already met: `ADVISORY_SENTENCE["verdict-skew"]` ends with
 „⭐ Wybór automatyczny”). Out-of-scope #165 findings each get an entry with `Trigger:`. Sweep greps (results in handoff
 §3): `NEWSLETTER_CHECK_ERE`/`PORTAL_ERROR_EREs` copies equal; every `CHECK_SENTENCE` key a literal `check_fail`;
 `PORTAL_DEMO_DB` resets beside every `PORTAL_EDITIONS_DB` reset; no comment still says `sent_at = send_started_at`,
@@ -547,6 +558,13 @@ changes. A rollback to the previous image is safe (combination table above). `de
 - `demo-lost` relies on the check's stamp; after a deliberate reset of `demo.db` the owner removes
   `/opt/ai-digest/demo-configured` (runbook § 16), as for guests and newsletter.
 - Between deploy and reinstall `prod-verify.sh` prints the demo missing notice once; expected.
+- The confirm's list hint holds only while the confirmed edition is the newest sent label (`latestSent` orders by label):
+  a late confirm of an older edition (a Tuesday edition confirmed after Friday's was sent) never reaches the list and the
+  check reads the newer edition. Accepted: the list carries the newest edition by design (plan review F5).
+- After a restore of `root/data` (no `demo.db` in the snapshot, D16) the check alarms `demo-lost` until the owner removes
+  the stamp; intended (runbook § 17, plan review F3).
+- Phase 3 is the largest phase (five surfaces + full E2E); if one agent cannot finish it, split shell (wrapper,
+  `ad-ops-root`, `prod-verify.sh`, fixtures, names test) from props + sentence, both before phase 4 (decision 7, F6).
 
 ## Autonomous decisions
 
