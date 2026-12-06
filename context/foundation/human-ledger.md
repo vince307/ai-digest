@@ -350,6 +350,7 @@ updated: 2026-12-06
 | H-341 | CONFIRMED | DECISION | S-10 | 2026-12-04 | 1 | 0 | demo-account | demo account D1–D16 → PRD v4 US-04, FR-030–FR-033, OQ6; roadmap S-10 `demo-account` |
 | H-342 | CONFIRMED | DECISION | none | 2026-12-06 | 1 | 0 | demo-account-go-live | demo-account 5.9, 5.13–5.15: consent + DESIGN-GAP 1–12 accepted, decisions 2/3/4/6/7 kept, demo.db out of backup; PORTAL_DEMO=1 set |
 | H-343 | CONFIRMED | DECISION | none | 2026-12-06 | 1 | 0 | audit-165-decisions | audit-165-newsletter-demo-fixes 1.7, 2.9, 3.10 [human-review] and DESIGN-GAP 1.8, 2.10, 3.11, 4.7 accepted; 4.12 verified |
+| H-344 | CONFIRMED | DECISION | none | 2026-12-06 | 1 | 0 | audit-batch-2026-12-decisions | audit-batch-2026-12 1.10, 3.7, 4.6, 5.8, 5.9 accepted, sentences 1.11, 1.12, 2.7, 4.7, 5.10 accepted, 2.6 reversed by #166, 6.9/6.10 verified; 6.11 waits for 08.12/11.12 |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -938,3 +939,8 @@ updated: 2026-12-06
 ### H-343 — audit-165 fix decisions
 - Answers: `sent_at` = confirm time; `newsletter-partial` alarms on any gap; `demo-db`/`demo-lost` alarm; the five mail sentences accepted
 - Outcome: CONFIRMED — audit-165-newsletter-demo-fixes 1.7, 1.8, 2.9, 2.10, 3.10, 3.11, 4.7 ticked, 4.12 verified; 4.13 (first 09:15 check) and 4.14 (`demo_db=ok` after the first link request) stay open
+
+### H-344 — audit-batch-2026-12 decisions (run 2026-12-04)
+- Answers: `newsletter-missing` (≤ 2 alarms per edition), OB-424 signal only, `portal-url` alarm, `busy via=one_click` stays in `door_failed=`, `origin_mismatch=` without confirm/unsubscribe; the six mail sentences accepted
+- Evidence: checks 2026-12-05/06 `portal_url=ok`, `newsletter_check=skipped`, `alert=no`; reinstalls 05.12 and 06.12
+- Outcome: CONFIRMED — rows 1.10–1.12, 2.7, 3.7, 4.6, 4.7, 5.8–5.10 ticked; 2.6 REVERSED (superseded by audit-165 1.7); 6.9, 6.10 VERIFIED; 6.11 open until the Tuesday 2026-12-08 and Friday 2026-12-11 list runs
