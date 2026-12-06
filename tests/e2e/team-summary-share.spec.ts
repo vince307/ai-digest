@@ -46,10 +46,12 @@ test("team-summary-share: no entry link before a complete answer, then the link 
   await expect(pane(page).getByRole("link", { name: "Podsumuj i wyślij" })).toHaveCount(0);
 
   // A stopped answer is not a complete one: still no link.
-  await pane(page).getByLabel("Twoje pytanie").fill(`E2E notatka stop ${Date.now()}`);
+  await pane(page).getByLabel("Twoje pytanie").fill(`E2E notatka stop [e2e:long] ${Date.now()}`);
   await pane(page).getByRole("button", { name: "Wyślij" }).click();
-  await expect(pane(page).locator('[data-chat-live="streaming"]')).toContainText("To jest przykładowa");
-  await pane(page).getByRole("button", { name: "Zatrzymaj" }).click();
+  // #143: the long scripted answer (40 lines, ~6 s) keeps the turn open until Stop, and `force` skips the stability wait
+  // while the follow scroll moves the button; the stopped state below is the proof.
+  await expect(pane(page).locator('[data-chat-live="streaming"]')).toContainText("Linia 1");
+  await pane(page).getByRole("button", { name: "Zatrzymaj" }).click({ force: true });
   await expect(pane(page).getByRole("status")).toHaveText("Generowanie zatrzymane.");
   await expect(pane(page).getByRole("link", { name: "Podsumuj i wyślij" })).toHaveCount(0);
 

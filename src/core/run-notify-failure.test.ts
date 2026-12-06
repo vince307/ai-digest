@@ -457,6 +457,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("Twój mail wydania wyszedł wcześniej");
     expect(m.text).toContain("po liście z 06:00 ponowi ją przebieg 07:30");
     expect(m.text).toContain("w ciągu 36 h od wysłania wydania");
+    expect(m.text).toContain("ile adresów zostało — następne uruchomienie wznowi wysyłkę: po liście");
     expect(m.text).not.toContain("Piątkowy");
     expect(m.text).not.toContain("Jednostka ai-digest-newsletter.service");
   });
