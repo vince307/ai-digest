@@ -710,9 +710,9 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Manual
 
-- [ ] 1.10 [human] Decision 1 `[human-review]`: accept the new 09:15 check reason `newsletter-missing` (alarms at most twice per missed edition, never on `predates` or a store fault) — blocks: none
-- [ ] 1.11 [human] DESIGN-GAP: accept the list hint appended to `FRIDAY_SENTENCE["send-error"]` and `["send-not-built"]` — blocks: none
-- [ ] 1.12 [human] DESIGN-GAP: accept `CHECK_SENTENCE["newsletter-missing"]` and `CHECK_SENTENCE["edition-orphaned"]` — blocks: none
+- [x] 1.10 [human] Decision 1 `[human-review]`: accept the new 09:15 check reason `newsletter-missing` (alarms at most twice per missed edition, never on `predates` or a store fault) — blocks: none — decyzja właściciela 2026-12-06: przyjęte (najwyżej 2 alarmy na wydanie)
+- [x] 1.11 [human] DESIGN-GAP: accept the list hint appended to `FRIDAY_SENTENCE["send-error"]` and `["send-not-built"]` — blocks: none — decyzja właściciela 2026-12-06: zdania przyjęte bez zmian
+- [x] 1.12 [human] DESIGN-GAP: accept `CHECK_SENTENCE["newsletter-missing"]` and `CHECK_SENTENCE["edition-orphaned"]` — blocks: none — decyzja właściciela 2026-12-06: zdania przyjęte bez zmian
 - [x] 1.13 [reviewer] Runbook § 15 no longer claims the list start leaves exit and alarm unchanged; the check budget comment sums correctly against `TimeoutStartSec=13min` — impl review (670 s of 780 s)
 
 ### Phase 2: Uncertain editions (`send --confirm`)
@@ -727,8 +727,8 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Manual
 
-- [ ] 2.6 [human] Decision 4 `[human-review]`: `send --confirm` writes `sent_at = send_started_at`, so an edition confirmed within 36 h of its send may still go to the list on a manual start; a legacy week is confirmable too — blocks: none
-- [ ] 2.7 [human] DESIGN-GAP: accept the new `FRIDAY_SENTENCE["edition-uncertain"]` — blocks: none
+- [x] 2.6 [human] Decision 4 `[human-review]`: `send --confirm` writes `sent_at = send_started_at`, so an edition confirmed within 36 h of its send may still go to the list on a manual start; a legacy week is confirmable too — blocks: none — decyzja właściciela 2026-12-06: ODWRÓCONE — od #166 `send --confirm` zapisuje czas potwierdzenia (audit-165-newsletter-demo-fixes 1.7, H-343)
+- [x] 2.7 [human] DESIGN-GAP: accept the new `FRIDAY_SENTENCE["edition-uncertain"]` — blocks: none — decyzja właściciela 2026-12-06: zdanie przyjęte bez zmian
 
 ### Phase 3: List-run words (held, dead, store)
 
@@ -743,7 +743,7 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Manual
 
-- [ ] 3.7 [human] Decision 3 `[human-review]`: OB-424 is a signal only (`dead=<n>` after 3 rejected editions, exit unchanged, no automatic removal) — blocks: none
+- [x] 3.7 [human] Decision 3 `[human-review]`: OB-424 is a signal only (`dead=<n>` after 3 rejected editions, exit unchanged, no automatic removal) — blocks: none — decyzja właściciela 2026-12-06: przyjęte (tylko sygnał `dead=`, bez automatycznego usuwania)
 
 ### Phase 4: Served-URL check (`portal_url=`)
 
@@ -757,8 +757,8 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Manual
 
-- [ ] 4.6 [human] Decision 2 `[human-review]`: accept the new check reason `portal-url`, read from the Caddy site file (and the Variant B drop-in) whose server path the run has not observed — blocks: none
-- [ ] 4.7 [human] DESIGN-GAP: accept `CHECK_SENTENCE["portal-url"]` — blocks: none
+- [x] 4.6 [human] Decision 2 `[human-review]`: accept the new check reason `portal-url`, read from the Caddy site file (and the Variant B drop-in) whose server path the run has not observed — blocks: none — decyzja właściciela 2026-12-06: przyjęte; odczyt potwierdzony na produkcji: kontrole 05.12 i 06.12 `portal_url=ok`
+- [x] 4.7 [human] DESIGN-GAP: accept `CHECK_SENTENCE["portal-url"]` — blocks: none — decyzja właściciela 2026-12-06: zdanie przyjęte bez zmian
 
 ### Phase 5: Doors and daily counters
 
@@ -774,9 +774,9 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Manual
 
-- [ ] 5.8 [human] Decision 5 `[human-review]`: OB-430 copy only, `busy via=one_click` stays counted in `door_failed=` (threshold 1) — blocks: none
-- [ ] 5.9 [human] Decision 6 `[human-review]`: `origin_mismatch=` no longer counts confirm/unsubscribe, reversing the counting part of follow-up 6 of `2026-12-01-audit-s09-fixes` — blocks: none
-- [ ] 5.10 [human] DESIGN-GAP: accept the new `DOOR_FAILED_CLAUSE` and `ORIGIN_MISMATCH_CLAUSE` — blocks: none
+- [x] 5.8 [human] Decision 5 `[human-review]`: OB-430 copy only, `busy via=one_click` stays counted in `door_failed=` (threshold 1) — blocks: none — decyzja właściciela 2026-12-06: przyjęte (`busy via=one_click` zostaje w `door_failed=`)
+- [x] 5.9 [human] Decision 6 `[human-review]`: `origin_mismatch=` no longer counts confirm/unsubscribe, reversing the counting part of follow-up 6 of `2026-12-01-audit-s09-fixes` — blocks: none — decyzja właściciela 2026-12-06: przyjęte (potwierdzenia i wypisy poza `origin_mismatch=`)
+- [x] 5.10 [human] DESIGN-GAP: accept the new `DOOR_FAILED_CLAUSE` and `ORIGIN_MISMATCH_CLAUSE` — blocks: none — decyzja właściciela 2026-12-06: zdania przyjęte bez zmian
 
 ### Phase 6: Mail composition test, docs, follow-ups and seam sweep
 
@@ -793,6 +793,6 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 - [x] 6.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  250 passed (250)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e gate`, expected 250 + the new test files of this change (impl review measured `Test Files  251 passed (251)`, `Tests  5122 passed (5122)`) — CI ci-local@2277b2a
 - [x] 6.7 [reviewer] (CI at ship) ci-local ops-check: installer container test and shellcheck — line `ALL PASSED` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e ops-check` — CI ci-local@2277b2a
 - [x] 6.8 [reviewer] (CI at ship) ci-local e2e: the whole Playwright suite — regex `[0-9]+ passed \(`, line `142 passed (2.9m)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e e2e`, no `flaky` line — CI ci-local@2277b2a
-- [ ] 6.9 [human] Post-ship: after the deploy, `scripts/prod-reinstall-local.sh <sha>` installs `deploy/` before Monday 2026-12-07 evening, outside the Friday/Tuesday window 05:00–09:15 and the 15 min before 03:30/05:00/09:15 (the run does it in `DEPLOY_CMD`; the owner acts only on a reported refusal); then the owner enables `ai-digest-tuesday.timer` (H-179) — blocks: none
-- [ ] 6.10 [human] Post-ship: the first 09:15 check after the reinstall shows in `ssh ad-ops runs` `run: mode=check newsletter_check=skipped` (or `ok`) and `portal_url=ok`, and `alert=no` unless another reason is named — blocks: none
+- [x] 6.9 [human] Post-ship: after the deploy, `scripts/prod-reinstall-local.sh <sha>` installs `deploy/` before Monday 2026-12-07 evening, outside the Friday/Tuesday window 05:00–09:15 and the 15 min before 03:30/05:00/09:15 (the run does it in `DEPLOY_CMD`; the owner acts only on a reported refusal); then the owner enables `ai-digest-tuesday.timer` (H-179) — blocks: none — decyzja właściciela 2026-12-06: zweryfikowane: reinstalacja 05.12 (f185e03) i 06.12 (1ab0cab, drzewo d891640164c4)
+- [x] 6.10 [human] Post-ship: the first 09:15 check after the reinstall shows in `ssh ad-ops runs` `run: mode=check newsletter_check=skipped` (or `ok`) and `portal_url=ok`, and `alert=no` unless another reason is named — blocks: none — decyzja właściciela 2026-12-06: zweryfikowane: kontrole 05.12 i 06.12 `portal_url=ok`, `newsletter_check=skipped`, `alert=no`
 - [ ] 6.11 [human] Post-ship: the first Tuesday (2026-12-08) and Friday (2026-12-11) runs show `newsletter=started` and a `run: mode=newsletter` result line; no `newsletter-missing` at the next 09:15 check — blocks: none
