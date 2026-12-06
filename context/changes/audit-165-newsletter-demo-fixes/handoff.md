@@ -1,6 +1,6 @@
 # Handoff — `audit-165-newsletter-demo-fixes` (slice fix:audit-165-newsletter-demo-fixes)
 
-Written by the `/10x-impl-review` step of run `2026-12-06-audit-165-fixes`: the whole plan (phases 1–4) is reviewed, verdict APPROVED, `MERGE: CLEAR`. Review fixes are in `a20c9cd3`, among them a test-only fix of the known flaky #143, without which the full E2E was red and 50 chained tests never ran. The next agent must not tick the `(CI at ship)` rows on a retry-only pass (lesson).
+Written by the `/10x-impl-review` step of run `2026-12-06-audit-165-fixes`, updated by the ship step (archive + ship): the whole plan (phases 1–4) is reviewed, verdict APPROVED, `MERGE: CLEAR`. Review fixes are in `a20c9cd3`, among them a test-only fix of the known flaky #143, without which the full E2E was red and 50 chained tests never ran. The next agent must not tick the `(CI at ship)` rows on a retry-only pass (lesson).
 
 ## 1. State
 
@@ -8,8 +8,8 @@ Written by the `/10x-impl-review` step of run `2026-12-06-audit-165-fixes`: the 
 |---|---|
 | Branch | `feat/audit-165-newsletter-demo-fixes` (cut from `main` at `f185e03`) |
 | Commits | phases `b2c0d80b`, `ee4ce156`, `2c63b8b9`, `950eb054`; review fixes `a20c9cd3`; plus this docs commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-12-06-audit-165-fixes/run-log.md |
+| `change.md` status | `archived` (folder `context/archive/2026-12-06-audit-165-newsletter-demo-fixes/`) |
 | `## Progress` rows remaining | 13: `[human]` 1.7, 1.8, 2.9, 2.10, 3.10, 3.11, 4.7, 4.12–4.14; `[reviewer] (CI at ship)` 4.9–4.11 |
 | Working tree | clean after the commit |
 
@@ -43,7 +43,7 @@ Written by the `/10x-impl-review` step of run `2026-12-06-audit-165-fixes`: the 
 
 ## 4. Next command
 
-`/10x-archive audit-165-newsletter-demo-fixes`
+`none — shipped`
 
 ## 5. Open
 
@@ -59,3 +59,4 @@ Written by the `/10x-impl-review` step of run `2026-12-06-audit-165-fixes`: the 
 2. F5 and F6 deferred to follow-ups (cheap but outside the plan's contract; F6 is an accepted Known risk).
 3. F7 recorded as WARNING, not blocking: production proofs belong to rows 4.12–4.14.
 4. Review triage done in place (contract rule 1): no AskUserQuestion; „Done” path after writing the report.
+5. Ship step, archive: continued despite the 13 open rows (`[human]` rows are a post-run checklist; `(CI at ship)` rows 4.9–4.11 are ticked from the ship's ci-local logs); SHA repoint declined (the phase SHAs are the run's evidence). Would change: none — the step prompt fixes both.
