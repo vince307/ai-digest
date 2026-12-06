@@ -1,6 +1,6 @@
 ---
 title: Human ledger — open questions, human checks and decisions to confirm
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # Human ledger
@@ -185,7 +185,7 @@ updated: 2026-12-04
 | H-176 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 8ac8f0dee1c0 | 2026-11-29-two-weekly-editions: 18. **Docs wording:** the Tuesday-slot reason in README § 7 says the fetch runs at 05:00 so the slot sits after it (an inference, marked `[human-revie… |
 | H-177 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 16c1237ef4a2 | 2026-11-29-two-weekly-editions: - Risk carried: chat pauses Tuesday mornings while the timer is off (plan Known risk F4); alarm-mail copy says „wydanie” (decision 10 `[human-review]`… |
 | H-178 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 1286fb2215e8 | 2026-11-29-two-weekly-editions: and 09:05–09:30 (plan Known risk F4), and alarm-mail copy says „wydanie” (decision 10, `[human-review]`). A `friday` |
-| H-179 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 3781a00b9053 | 2026-11-29-two-weekly-editions: 4.11 [human] Owner enables the Tuesday timer after the ship's reinstall: `systemctl enable --now ai-digest-tuesday.timer` (runbook § 15), then `ssh ad… |
+| H-179 | VERIFIED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 3781a00b9053 | 2026-11-29-two-weekly-editions: 4.11 [human] Owner enables the Tuesday timer after the ship's reinstall: `systemctl enable --now ai-digest-tuesday.timer` (runbook § 15), then `ssh ad… |
 | H-180 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 1dda74a561a0 | 2026-11-29-two-weekly-editions: 4.15 [human] First real Tuesday edition after enabling: the mail arrives with the Tuesday subject and only the items since Friday's edition, the 09:15… |
 | H-181 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 4e4a30c632b4 | 2026-11-29-newsletter-signup: 6.4 [human] Owner confirms the owner view on `/settings` section 07 „Subskrybenci” rather than `/guests` (decision `[human-review]` 4) |
 | H-182 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 30142dcb5796 | 2026-11-29-newsletter-signup: preferring the people view `/guests`. `[human-review]` |
@@ -348,6 +348,8 @@ updated: 2026-12-04
 | H-339 | CONFIRMED | DECISION | none | 2026-12-04 | 1 | 0 | audit-160 | audit PR #160 (OB-426 medium + 6 low): merge, findings to the next batched fix |
 | H-340 | CONFIRMED | DECISION | S-03 | 2026-12-04 | 1 | 0 | roadmap-oq2 | roadmap Open Question 2 / PRD v4 OQ2: guest fuse 40 % of the 5 h window, 30 % of the 7-day window (portal-settable start values) |
 | H-341 | CONFIRMED | DECISION | S-10 | 2026-12-04 | 1 | 0 | demo-account | demo account D1–D16 → PRD v4 US-04, FR-030–FR-033, OQ6; roadmap S-10 `demo-account` |
+| H-342 | CONFIRMED | DECISION | none | 2026-12-06 | 1 | 0 | demo-account-go-live | demo-account 5.9, 5.13–5.15: consent + DESIGN-GAP 1–12 accepted, decisions 2/3/4/6/7 kept, demo.db out of backup; PORTAL_DEMO=1 set |
+| H-343 | CONFIRMED | DECISION | none | 2026-12-06 | 1 | 0 | audit-165-decisions | audit-165-newsletter-demo-fixes 1.7, 2.9, 3.10 [human-review] and DESIGN-GAP 1.8, 2.10, 3.11, 4.7 accepted; 4.12 verified |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -922,3 +924,17 @@ updated: 2026-12-04
 - Answer: forward to the skill author, no project edit of the skill
 - Outcome: SKILL — collected in the gitignored note `context/runs/skill-proposals-2026-12-04.md`
 
+## Session 2026-12-06 (after run 2026-12-06-audit-165-fixes)
+
+### H-179 — Tuesday edition
+- Evidence: owner ran `systemctl enable --now ai-digest-tuesday.timer` after the reinstall of 1ab0cab; `ssh ad-ops status` `tuesday_timer=enabled`
+- Outcome: VERIFIED — two-weekly-editions 4.11 ticked; first Tuesday edition 2026-12-08 06:00
+
+### H-342 — demo account go-live
+- Answers: consent text accepted unchanged; DESIGN-GAP 1–12 accepted; retention from the last entry (7 days unconfirmed) kept; demo.db stays out of the backup; the switch closes new entries only (removing a contact ends its sessions, FK cascade); 429 „Demo chwilowo pełne” kept
+- Evidence: `demo-prune exit=0` on 2026-12-05/06; `PORTAL_DEMO=1` set, portal restarted, `portal_ready=yes`, `portal_landing=ok`
+- Outcome: CONFIRMED — demo-account 5.9, 5.13, 5.14, 5.15 ticked
+
+### H-343 — audit-165 fix decisions
+- Answers: `sent_at` = confirm time; `newsletter-partial` alarms on any gap; `demo-db`/`demo-lost` alarm; the five mail sentences accepted
+- Outcome: CONFIRMED — audit-165-newsletter-demo-fixes 1.7, 1.8, 2.9, 2.10, 3.10, 3.11, 4.7 ticked, 4.12 verified; 4.13 (first 09:15 check) and 4.14 (`demo_db=ok` after the first link request) stay open
