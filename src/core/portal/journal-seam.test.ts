@@ -215,6 +215,10 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: demo_sample=failed smtp=550 stage=rcpt | Error EENVELOPE",
     "portal: demo_sample=failed reason=store | SqliteError SQLITE_CORRUPT",
     "portal: demo_sample=uncertain stage=conn | Error ETIMEDOUT",
+    // an owner-side refusal of the sample (no transport, an unreadable or uncomposable edition file) is a fault
+    "portal: demo_sample=refused reason=config",
+    "portal: demo_sample=refused reason=file",
+    "portal: demo_sample=refused reason=compose",
     "portal: demo_admin=remove result=failed | SqliteError SQLITE_CORRUPT",
     "portal: tester_request=uncertain stage=conn | Error ETIMEDOUT",
     "portal: newsletter_signup=failed smtp=421",
@@ -273,7 +277,6 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: demo_sample=capped reason=contact",
     "portal: demo_sample=capped reason=global",
     "portal: demo_sample=refused reason=session",
-    "portal: demo_sample=refused reason=config",
     "portal: demo_sample=none",
     "portal: demo_sample=busy",
     "portal: demo_admin=remove result=ok",
@@ -308,6 +311,9 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
   it("state words stay out of `fault`", () => {
     for (const l of STATE) expect(is("fault", l), l).toBe(false);
   });
+  it("`fault` leaves the visitor's own states out: an ended session and a capped sample", () => {
+    for (const l of ["portal: demo_sample=refused reason=session", "portal: demo_sample=capped reason=contact"]) expect(is("fault", l), l).toBe(false);
+  });
   it("`doorFailed` matches a lost visitor request: a failed or busy unsubscribe, a failed or uncertain tester request", () => {
     for (const l of [
       "portal: newsletter_unsubscribe=failed",
@@ -320,6 +326,8 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
       "portal: newsletter_unsubscribe=failed reason=no_root+no_one_click_field via=one_click",
       "portal: tester_request=uncertain",
       "portal: tester_request=failed smtp=451 stage=data | Error EENVELOPE",
+      "portal: demo_request=failed stage=conn | Error ECONNREFUSED",
+      "portal: demo_request=failed smtp=421 stage=data | Error EENVELOPE",
     ]) {
       expect(is("doorFailed", l), l).toBe(true);
     }
@@ -331,6 +339,11 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
       "portal: newsletter_unsubscribe=ok via=one_click",
       "portal: newsletter_unsubscribe=failedx",
       "portal: tester_request=capped",
+      "portal: demo_request=rejected smtp=550",
+      "portal: demo_request=capped reason=global",
+      "portal: demo_request=unavailable reason=store",
+      "portal: demo_sample=refused reason=session",
+      "portal: demo_sample=capped reason=contact",
     ]) {
       expect(is("doorFailed", l), l).toBe(false);
     }

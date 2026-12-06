@@ -143,7 +143,7 @@ export const ORIGIN_MISMATCH_MAX = 3;
 const ORIGIN_MISMATCH_RE = / origin_mismatch=([0-9]+)(?= |$)/;
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const DOOR_FAILED_CLAUSE =
-  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
+  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) albo link demo mógł nie dotrzeć (`demo_request=failed`; odwiedzający widział potwierdzenie) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const ORIGIN_MISMATCH_CLAUSE =
   "`origin_mismatch=` co najmniej 3: formularz zapisu, prośby testera lub demo odrzucił w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";

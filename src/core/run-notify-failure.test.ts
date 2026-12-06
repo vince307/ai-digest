@@ -592,6 +592,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
       expect(t).toContain("szczegóły: `ssh ad-ops runs`, runbook § 16. `door_failed=` powyżej 0");
       expect(t).toContain(D);
       expect(t).toContain("`tester_request=failed|uncertain`");
+      expect(t).toContain("link demo mógł nie dotrzeć (`demo_request=failed`");
       expect(t).toContain("`newsletter_unsubscribe=busy via=one_click`");
       expect(t).toContain("dostawca poczty ponowił wypis i nic nie zginęło");
       expect(t).not.toContain(O);
