@@ -95,6 +95,12 @@ export function withNewsletterSendsRead<T>(root: string, fn: (db: Db) => T): New
   return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state, code: pass.code };
 }
 
+/** The state of every delivery row of one edition, keyed by `subscriber_key`. */
+export function deliveryStates(db: Db, edition: string): Map<string, "started" | "sent" | "rejected"> {
+  const rows = db.prepare("SELECT subscriber_key AS k, state AS s FROM deliveries WHERE edition = ?").all(edition) as { k: string; s: string }[];
+  return new Map(rows.map((r) => [r.k, r.s === "sent" || r.s === "rejected" ? r.s : "started"]));
+}
+
 /** Rows of one edition in `deliveries`. */
 export function deliveryRowCount(db: Db, edition: string): number {
   return (db.prepare("SELECT COUNT(*) AS n FROM deliveries WHERE edition = ?").get(edition) as { n: number }).n;

@@ -167,7 +167,7 @@ NEWSLETTER_DEAD_ERE='^newsletter: send dead=([0-9]+) editions=3$'
 NEWSLETTER_STORE_ERE='^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \| .*)?$'
 # Copies of deploy/engine-line-fixtures.ts NEWSLETTER_CHECK_ERE and NEWSLETTER_CHECK_PREDATES_ERE (a test keeps them equal): the
 # 09:15 check's `newsletter check` result line and the usage text of an image that has `send` but not `check`.
-NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$'
+NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|partial|skipped)( reason=[a-z_]{1,20})?$'
 NEWSLETTER_CHECK_PREDATES_ERE='^usage: newsletter counts \| remove <address> \| prune( \| send)?$'
 NEWSLETTER_CHECK=unknown
 NEWSLETTER_SEND_ERE='^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$'
@@ -753,7 +753,7 @@ daily_alerts() {
 # check_alerts <step>: reads the captured output of one check step (called inside `step`; the capture file does not outlive
 # it). For `check-sent` it sets CHECK_ORPHANED=yes when the output carries the orphan suffix (`sent at <ts> by=week
 # orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7); mode_check and check_previous read
-# the flag right after their step. For `newsletter-check` it sets NEWSLETTER_CHECK to ok|missing|skipped (the engine's result
+# the flag right after their step. For `newsletter-check` it sets NEWSLETTER_CHECK to ok|missing|partial|skipped (the engine's result
 # line), predates (the previous image's usage text with exit 2), busy|unavailable (the engine's store line) or unknown.
 CHECK_ORPHANED=no
 check_alerts() {
@@ -957,7 +957,7 @@ portal_errors_line() {
   capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
   thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions|demo)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|demo_db=unavailable|newsletter_signup=failed|tester_request=(failed|uncertain)|demo_request=failed|demo_sample=(failed|uncertain)|demo_admin=remove result=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)')"
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions|demo)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|demo_db=unavailable|newsletter_signup=failed|tester_request=(failed|uncertain)|demo_request=failed|demo_sample=(failed|uncertain|refused reason=(config|file|compose))|demo_admin=remove result=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)')"
   refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
   restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
   oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"
@@ -966,7 +966,7 @@ portal_errors_line() {
   while IFS= read -r v; do
     dropped=$((dropped + 10#$v))
   done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
-  door_failed="$(portal_count '^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)')"
+  door_failed="$(portal_count '^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain)|demo_request=failed)( |$)')"
   origin_mismatch="$(portal_count '^portal: (newsletter_signup|tester_request|demo_request)=refused reason=origin cause=mismatch( |$)')"
   echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed origin_mismatch=$origin_mismatch"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
@@ -1449,6 +1449,7 @@ portal_line() {
   PORTAL_GUESTS_DB=unknown
   PORTAL_NEWSLETTER_DB=unknown
   PORTAL_EDITIONS_DB=unknown
+  PORTAL_DEMO_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
@@ -1461,6 +1462,7 @@ portal_line() {
   if [[ "$ready" != unknown ]]; then
     echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN settings_db=$PORTAL_SETTINGS_DB usage_db=$PORTAL_USAGE_DB"
     echo "run: mode=check plan_db=$PORTAL_PLAN_DB guests_db=$PORTAL_GUESTS_DB newsletter_db=$PORTAL_NEWSLETTER_DB editions_db=$PORTAL_EDITIONS_DB"
+    echo "run: mode=check demo_db=$PORTAL_DEMO_DB"
   else
     PORTAL_ENGINE_DB=unknown
     PORTAL_RUNS_DB=unknown
@@ -1472,6 +1474,7 @@ portal_line() {
     PORTAL_GUESTS_DB=unknown
     PORTAL_NEWSLETTER_DB=unknown
     PORTAL_EDITIONS_DB=unknown
+    PORTAL_DEMO_DB=unknown
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
@@ -1627,7 +1630,7 @@ portal_ready() {
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
         if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
         ;;
-      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=*)
+      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=* | demo_db=*)
         # informational: the first word only (`absent`, `ok`, `write_fault`, a db word), anything else is `other`; the alarm is the check's
         item="${l#*=}"
         item="${item%% *}"
@@ -1640,6 +1643,7 @@ portal_ready() {
           guests_db=*) PORTAL_GUESTS_DB="$item" ;;
           newsletter_db=*) PORTAL_NEWSLETTER_DB="$item" ;;
           editions_db=*) PORTAL_EDITIONS_DB="$item" ;;
+          demo_db=*) PORTAL_DEMO_DB="$item" ;;
           *) PORTAL_USAGE_DB="$item" ;;
         esac
         ;;
@@ -1807,6 +1811,7 @@ mode_check() {
   PORTAL_GUESTS_DB=unknown
   PORTAL_NEWSLETTER_DB=unknown
   PORTAL_EDITIONS_DB=unknown
+  PORTAL_DEMO_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   resolve_tag
@@ -1872,22 +1877,25 @@ mode_check() {
   case "$PORTAL_GUESTS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail guests-db ;; esac
   case "$PORTAL_NEWSLETTER_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail newsletter-db ;; esac
   case "$PORTAL_EDITIONS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail editions-db ;; esac
+  case "$PORTAL_DEMO_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail demo-db ;; esac
   # Lost stores (audit-m3-fixes OB-359): `ok` stamps a store that must exist once seen; `absent` after the stamp is the
-  # store gone. Only guests and newsletter (created by the first write, so a bare `absent` is normal before it);
+  # store gone. Only guests, newsletter and demo (created by the first write, so a bare `absent` is normal before it);
   # `unknown` never alarms and never touches a stamp.
   portal_lost_store guests "$PORTAL_GUESTS_DB"
   portal_lost_store newsletter "$PORTAL_NEWSLETTER_DB"
+  portal_lost_store demo "$PORTAL_DEMO_DB"
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed
   # OB-426: did the latest sent edition reach the list? The step's own exit is a signal, never a fault of the check: WORST is
-  # saved and restored around it, so only the reason newsletter-missing (through RUN_REASONS) can raise the exit. A previous
+  # saved and restored around it, so only the reasons newsletter-missing and newsletter-partial (through RUN_REASONS) can raise the exit. A previous
   # image (`predates`), a busy or unreadable store and a timeout read as notices.
   worst_before="$WORST"
   step newsletter-check no no 30 newsletter check
   WORST="$worst_before"
   echo "run: mode=check newsletter_check=$NEWSLETTER_CHECK"
   if [[ "$NEWSLETTER_CHECK" == missing ]]; then check_fail newsletter-missing; fi
+  if [[ "$NEWSLETTER_CHECK" == partial ]]; then check_fail newsletter-partial; fi
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7)

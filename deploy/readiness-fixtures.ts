@@ -27,6 +27,11 @@ export interface ReadinessFixture {
    * editions_db=`). Absent means all four `unknown` (an image before audit-m3-fixes prints none of them).
    */
   m3?: M3Words;
+  /**
+   * The demo store word from `demo_db=` (ad-ops-root `portal_demo_db`; the wrapper's own check line `run: mode=check
+   * demo_db=<w>`). Absent means `unknown` (an image before demo-account prints none).
+   */
+  demo?: string;
 }
 
 export interface M3Words {
@@ -35,6 +40,8 @@ export interface M3Words {
   newsletterDb: string;
   editionsDb: string;
 }
+
+export const NO_DEMO = "unknown";
 
 export const NO_M3: M3Words = { planDb: "unknown", guestsDb: "unknown", newsletterDb: "unknown", editionsDb: "unknown" };
 
@@ -329,12 +336,60 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     m3: { planDb: "SQLITE_CORRUPT", guestsDb: "DB_TOO_NEW", newsletterDb: "error", editionsDb: "other" },
   },
   {
-    name: "demo-account: the new image's demo_db= and last demo= lines are ignored by the parsers (rollback proof of an old deploy/)",
+    name: "demo-account: a demo_db=SQLITE_CORRUPT line alarms demo-db, ready unchanged",
     lines: [
       "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
       "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1",
       "plan_db=ok version=1/1", "guests_db=absent", "newsletter_db=ok version=1/1", "editions_db=ok version=1/1", "demo_db=SQLITE_CORRUPT",
       "chat=enabled bin=found", "sources_channels=disabled", "demo=enabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["demo-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "ok" },
+    m3: { planDb: "ok", guestsDb: "absent", newsletterDb: "ok", editionsDb: "ok" },
+    demo: "SQLITE_CORRUPT",
+  },
+  {
+    name: "demo_db=absent: quiet (the store is created by the first link request)",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1",
+      "plan_db=ok version=1/1", "guests_db=absent", "newsletter_db=ok version=1/1", "editions_db=ok version=1/1", "demo_db=absent",
+      "chat=enabled bin=found", "sources_channels=disabled", "demo=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "ok" },
+    m3: { planDb: "ok", guestsDb: "absent", newsletterDb: "ok", editionsDb: "ok" },
+    demo: "absent",
+  },
+  {
+    name: "demo_db=DB_TOO_OLD: quiet (the newer image will migrate it)",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1",
+      "plan_db=ok version=1/1", "guests_db=absent", "newsletter_db=ok version=1/1", "editions_db=ok version=1/1", "demo_db=DB_TOO_OLD",
+      "chat=enabled bin=found", "sources_channels=disabled", "demo=enabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "ok" },
+    m3: { planDb: "ok", guestsDb: "absent", newsletterDb: "ok", editionsDb: "ok" },
+    demo: "DB_TOO_OLD",
+  },
+  {
+    name: "an older image with no demo_db= line: unknown, no reason (the rollback proof of the new deploy/)",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1",
+      "plan_db=ok version=1/1", "guests_db=absent", "newsletter_db=ok version=1/1", "editions_db=ok version=1/1",
+      "chat=enabled bin=found", "sources_channels=disabled",
     ],
     ready: "yes",
     problems: "none",

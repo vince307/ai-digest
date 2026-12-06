@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MANUAL_PATH_FIXTURES, NOT_PICKED_UP_SECONDS } from "../manual-fixtures";
-import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_DEMO, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const execFileAsync = promisify(execFile);
 const SHIM = resolve("deploy/ops/ad-ops");
@@ -159,8 +159,9 @@ function landingJs(): string {
 
 const IMG = "ghcr.io/vince307/ai-digest";
 const M3_NAMES = ["plan", "guests", "newsletter", "editions"] as const;
-const M3_UNKNOWN_KEYS = M3_NAMES.map((n) => `portal_${n}_db=unknown`);
-const M3_UNKNOWN = M3_NAMES.map((n) => `portal_${n}_db=unknown\n`).join("");
+// The status prints the M-3 four, then `portal_demo_db=` (OB-436), then `portal_landing=`; the M-3 helpers stay four keys.
+const M3_UNKNOWN_KEYS = [...M3_NAMES.map((n) => `portal_${n}_db=unknown`), "portal_demo_db=unknown"];
+const M3_UNKNOWN = M3_UNKNOWN_KEYS.map((k) => `${k}\n`).join("");
 const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
 const UNKNOWN_STORES = ["portal_settings_db=unknown", "portal_usage_db=unknown"];
 const PORTAL_NONE = `portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\n${M3_UNKNOWN}portal_landing=unknown\n`;
@@ -351,16 +352,32 @@ describe("ad-ops-root", () => {
         expect(m3Keys(f.lines.join("\n"))).toEqual([`portal_plan_db=${w.planDb}`, `portal_guests_db=${w.guestsDb}`, `portal_newsletter_db=${w.newsletterDb}`, `portal_editions_db=${w.editionsDb}`]);
       });
 
-      it("the four M-3 store keys follow portal_usage_db, each its own word, and precede portal_landing", () => {
+      const demoKey = (body: string) => portalLines(root(["status"], { ...live, STUB_READY_BODY: body }).out).filter((l) => l.startsWith("portal_demo_db="));
+
+      it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture demo store key: %s", (_n, f) => {
+        expect(demoKey(f.lines.join("\n"))).toEqual([`portal_demo_db=${f.demo ?? NO_DEMO}`]);
+      });
+
+      it("portal_demo_db follows portal_editions_db and portal_landing follows it; a missing line or unknown readiness is unknown; planted text is other", () => {
+        const lines = portalLines(root(["status"], { ...live, STUB_READY_BODY: "ready=yes\neditions_db=ok\ndemo_db=SQLITE_CORRUPT" }).out);
+        const i = lines.indexOf("portal_editions_db=ok");
+        expect(lines.slice(i, i + 3)).toEqual(["portal_editions_db=ok", "portal_demo_db=SQLITE_CORRUPT", expect.stringMatching(/^portal_landing=/)]);
+        expect(demoKey("ready=yes\nusage_db=ok")).toEqual(["portal_demo_db=unknown"]);
+        expect(demoKey("demo_db=ok\nhello")).toEqual(["portal_demo_db=unknown"]);
+        expect(demoKey("ready=yes\ndemo_db=$(id) x")).toEqual(["portal_demo_db=other"]);
+      });
+
+      it("the four M-3 store keys follow portal_usage_db, each its own word, then portal_demo_db, and precede portal_landing", () => {
         const out = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nusage_db=write_fault\nplan_db=ok version=1/1\nguests_db=absent\nnewsletter_db=DB_TOO_NEW\neditions_db=SQLITE_CORRUPT" });
         const lines = portalLines(out.out);
         const i = lines.findIndex((l) => l.startsWith("portal_usage_db="));
-        expect(lines.slice(i, i + 6)).toEqual([
+        expect(lines.slice(i, i + 7)).toEqual([
           "portal_usage_db=write_fault",
           "portal_plan_db=ok",
           "portal_guests_db=absent",
           "portal_newsletter_db=DB_TOO_NEW",
           "portal_editions_db=SQLITE_CORRUPT",
+          "portal_demo_db=unknown",
           expect.stringMatching(/^portal_landing=/),
         ]);
       });
@@ -442,7 +459,7 @@ describe("ad-ops-root", () => {
     });
     it("the line is printed after portal_usage_db and carries no page text or header value", () => {
       const lines = root(["status"], { ...live, STUB_LANDING_OUT: "shared_cache" }).out.split("\n");
-      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_editions_db="))!) + 1);
+      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_demo_db="))!) + 1);
     });
 
     // The word is computed inside the container: run the shipped JS against a local server (no Docker, no network).

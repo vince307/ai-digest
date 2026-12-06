@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { RECIPIENTS_STORE_ERE, SENT_REJECTED_ERE } from "../../deploy/engine-line-fixtures";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -1252,7 +1252,8 @@ describe("editions: orphaned week and by-the-week sent older edition (audit-m3-f
 
 describe("send --confirm (audit-batch-2026-12 p2)", () => {
   const STARTED = "2026-11-13T07:00:00.000Z";
-  const noMail = (args: string[]) => {
+  const NOW = "2026-11-13T09:00:00.000Z";
+  const noMail = (args: string[], opts: { now?: string; runActive?: RunSendDeps["runActive"] } = {}) => {
     const out: string[] = [];
     const err: string[] = [];
     let transports = 0;
@@ -1260,7 +1261,8 @@ describe("send --confirm (audit-batch-2026-12 p2)", () => {
       root: dir,
       env: {},
       openDatabase,
-      now: () => new Date("2026-11-13T09:00:00Z"),
+      now: () => new Date(opts.now ?? NOW),
+      ...(opts.runActive ? { runActive: opts.runActive } : {}),
       readFile: (p) => readFileSync(p, "utf8"),
       transport: () => {
         transports += 1;
@@ -1282,17 +1284,17 @@ describe("send --confirm (audit-batch-2026-12 p2)", () => {
   const markWeek = (week: string, started: string | null, sent: string | null = null) =>
     withDb((db) => db.prepare("UPDATE digests SET send_started_at = ?, sent_at = ? WHERE week = ?").run(started, sent, week));
 
-  it("an uncertain edition is confirmed with sent_at = send_started_at, mirrored, no SMTP", async () => {
+  it("an uncertain edition is confirmed with sent_at = the confirm time, mirrored, no SMTP", async () => {
     addReady(1);
     edBuild(W46);
     mark("2026-W46-5", STARTED);
     markWeek("2026-W46", STARTED);
     const r = await noMail(["--confirm", "2026-W46-5"]);
-    expect(r.out).toContain(`send: week=2026-W46 edition=2026-W46-5 confirmed sent_at=${STARTED} (no mail)`);
+    expect(r.out).toContain(`send: week=2026-W46 edition=2026-W46-5 confirmed sent_at=${NOW} (no mail)`);
     expect(r.code).toBe(0);
     expect(r.transports()).toBe(0);
-    expect(edRow("2026-W46-5")).toEqual({ sent_at: STARTED, send_started_at: STARTED });
-    expect(row("2026-W46")).toEqual({ sent_at: STARTED, send_started_at: STARTED });
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: NOW, send_started_at: STARTED });
+    expect(row("2026-W46")).toEqual({ sent_at: NOW, send_started_at: STARTED });
     const db = openEditionsWriter(dir);
     expect(db.prepare("SELECT label FROM editions WHERE label < ? AND sent_at IS NULL").all("2026-W47-5")).toEqual([]);
     closeEditionsDbs();
@@ -1310,6 +1312,67 @@ describe("send --confirm (audit-batch-2026-12 p2)", () => {
     expect(r.out).toContain(`send: week=2026-W46 edition=2026-W46-5 not uncertain (state=${state === "unsent" ? "fresh" : "sent"}); nothing confirmed`);
     expect(r.code).toBe(1);
     expect(edRow("2026-W46-5")).toEqual(before);
+  });
+
+  it("a confirm 40 h after send_started_at writes the confirm time, prints it and the list hint (OB-433)", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    markWeek("2026-W46", STARTED);
+    const LATE = "2026-11-15T05:00:00.000Z";
+    const r = await noMail(["--confirm", "2026-W46-5"], { now: LATE });
+    expect(r.code).toBe(0);
+    expect(r.transports()).toBe(0);
+    expect(r.out).toEqual([
+      `send: week=2026-W46 edition=2026-W46-5 confirmed sent_at=${LATE} (no mail)`,
+      "send: week=2026-W46 edition=2026-W46-5 list: systemctl start ai-digest-newsletter.service (within 36 h)",
+    ]);
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: LATE, send_started_at: STARTED });
+    expect(row("2026-W46")).toEqual({ sent_at: LATE, send_started_at: STARTED });
+  });
+
+  it("a legacy week confirmed late gets the confirm time and the hint", async () => {
+    build(W46);
+    markWeek("2026-W46", STARTED);
+    const LATE = "2026-11-15T05:00:00.000Z";
+    const r = await noMail(["--confirm", "2026-W46"], { now: LATE });
+    expect(r.code).toBe(0);
+    expect(r.out[1]).toBe("send: week=2026-W46 list: systemctl start ai-digest-newsletter.service (within 36 h)");
+    expect(row("2026-W46")).toEqual({ sent_at: LATE, send_started_at: STARTED });
+  });
+
+  it("a live run-active marker refuses the confirm and writes nothing", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    markWeek("2026-W46", STARTED);
+    const r = await noMail(["--confirm", "2026-W46-5"], { runActive: () => ({ mode: "friday" }) });
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("send: week=2026-W46 edition=2026-W46-5 not confirmed: run active (mode=friday); try again after it ends");
+    expect(all(r)).not.toContain("confirmed sent_at");
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: null, send_started_at: STARTED });
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: STARTED });
+  });
+
+  it("a stale or absent run-active marker does not stop the confirm", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    const r = await noMail(["--confirm", "2026-W46-5"], { runActive: () => null });
+    expect(r.code).toBe(0);
+    expect(edRow("2026-W46-5")!.sent_at).toBe(NOW);
+  });
+
+  it("the default marker reader refuses on a live marker file of the root", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    mkdirSync(join(dir, "data"), { recursive: true });
+    writeFileSync(join(dir, "data", "run-active"), `mode=friday started=${Math.floor(new Date(NOW).getTime() / 1000) - 60}\n`);
+    const r = await noMail(["--confirm", "2026-W46-5"]);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("not confirmed: run active (mode=friday)");
+    expect(edRow("2026-W46-5")!.sent_at).toBeNull();
   });
 
   it("a failed week mirror leaves the edition uncertain: no sent edition behind an unsent week row (impl review)", async () => {
@@ -1340,17 +1403,17 @@ describe("send --confirm (audit-batch-2026-12 p2)", () => {
     expect(edRow("2026-W46-5")!.send_started_at).toBeNull();
     const r = await noMail(["--confirm", "2026-W46-5"]);
     expect(r.code).toBe(0);
-    expect(edRow("2026-W46-5")).toEqual({ sent_at: STARTED, send_started_at: null });
-    expect(row("2026-W46")!.sent_at).toBe(STARTED);
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: NOW, send_started_at: null });
+    expect(row("2026-W46")!.sent_at).toBe(NOW);
   });
 
   it("a legacy uncertain week is confirmed on the week row", async () => {
     build(W46);
     markWeek("2026-W46", STARTED);
     const r = await noMail(["--confirm", "2026-W46"]);
-    expect(r.out).toContain(`send: week=2026-W46 confirmed sent_at=${STARTED} (no mail)`);
+    expect(r.out).toContain(`send: week=2026-W46 confirmed sent_at=${NOW} (no mail)`);
     expect(r.code).toBe(0);
-    expect(row("2026-W46")).toEqual({ sent_at: STARTED, send_started_at: STARTED });
+    expect(row("2026-W46")).toEqual({ sent_at: NOW, send_started_at: STARTED });
   });
 
   it("a legacy week that is not uncertain is refused", async () => {

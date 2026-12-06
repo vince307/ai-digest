@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NEWSLETTER_CHECK_ERE } from "../../../deploy/engine-line-fixtures";
 import { closeEditionsDbs, createEditionStore, openEditionsWriter } from "../db/editions";
-import { closeNewsletterDbs, confirm, openNewsletterWriter, recordSignup } from "../db/newsletter";
+import { closeNewsletterDbs, confirm, openNewsletterWriter, recordSignup, unsubscribe } from "../db/newsletter";
 import { closeNewsletterSendsDbs, createDeliveryStore, openNewsletterSendsWriter, subscriberKey } from "../db/newsletter-sends";
 import { clearReadOnlyHandles } from "../db/read-only";
 import { runCheck } from "./check";
@@ -45,7 +45,12 @@ const subscribe = (n: string, confirmedAt: Date) => {
   confirm(db, r.confirmToken, confirmedAt);
   return r.unsubscribeToken;
 };
-const delivered = (token: string) => createDeliveryStore(openNewsletterSendsWriter(root)).begin(LABEL, subscriberKey(token), NOW);
+const delivered = (token: string, state: "started" | "sent" | "rejected" = "sent") => {
+  const st = createDeliveryStore(openNewsletterSendsWriter(root));
+  st.begin(LABEL, subscriberKey(token), NOW);
+  if (state === "sent") st.markSent(LABEL, subscriberKey(token), NOW);
+  if (state === "rejected") st.markRejected(LABEL, subscriberKey(token), 550, NOW);
+};
 const garbage = (file: string) => {
   mkdirSync(join(root, "data"), { recursive: true });
   writeFileSync(join(root, "data", file), "this is not a database file at all".repeat(40));
@@ -63,6 +68,14 @@ describe("newsletter check", () => {
     expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=0 rows=0 result=skipped reason=stale`]);
   });
 
+  it("an edition confirmed 1 h ago after a send started 40 h ago is missing, not stale (OB-433)", () => {
+    edition(HOUR);
+    openEditionsWriter(root).prepare("UPDATE editions SET send_started_at = ? WHERE label = ?").run(new Date(NOW.getTime() - 40 * HOUR).toISOString(), LABEL);
+    subscribe("a", new Date(NOW.getTime() - 48 * HOUR));
+    expect(ask()).toBe(1);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=1 rows=0 result=missing`]);
+  });
+
   it("no newsletter store: skipped no_store", () => {
     edition(HOUR);
     expect(ask()).toBe(0);
@@ -76,13 +89,57 @@ describe("newsletter check", () => {
     expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=0 rows=0 result=skipped reason=no_subscribers`]);
   });
 
-  it("confirmed subscribers and delivery rows: ok, exit 0", () => {
+  it("every expected subscriber has a row: ok, exit 0", () => {
     edition(HOUR);
     const t = subscribe("a", new Date(NOW.getTime() - 3 * HOUR));
-    subscribe("b", new Date(NOW.getTime() - 3 * HOUR));
-    delivered(t);
+    const u = subscribe("b", new Date(NOW.getTime() - 3 * HOUR));
+    delivered(t, "sent");
+    delivered(u, "sent");
     expect(ask()).toBe(0);
-    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=2 rows=1 result=ok`]);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=2 rows=2 result=ok`]);
+  });
+
+  it("one sent and one rejected row: ok (a refusal is a finished delivery)", () => {
+    edition(HOUR);
+    delivered(subscribe("a", new Date(NOW.getTime() - 3 * HOUR)), "sent");
+    delivered(subscribe("b", new Date(NOW.getTime() - 3 * HOUR)), "rejected");
+    expect(ask()).toBe(0);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=2 rows=2 result=ok`]);
+  });
+
+  it("two expected but one row: partial reason=left, exit 1 (OB-434)", () => {
+    edition(HOUR);
+    delivered(subscribe("a", new Date(NOW.getTime() - 3 * HOUR)), "sent");
+    subscribe("b", new Date(NOW.getTime() - 3 * HOUR));
+    expect(ask()).toBe(1);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=2 rows=1 result=partial reason=left`]);
+  });
+
+  it("every expected subscriber has a row but one is still started: partial reason=started, exit 1", () => {
+    edition(HOUR);
+    delivered(subscribe("a", new Date(NOW.getTime() - 3 * HOUR)), "sent");
+    delivered(subscribe("b", new Date(NOW.getTime() - 3 * HOUR)), "started");
+    expect(ask()).toBe(1);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=2 rows=2 result=partial reason=started`]);
+  });
+
+  it("a row of someone unsubscribed since does not stand in for a missing one: partial reason=left", () => {
+    edition(HOUR);
+    delivered(subscribe("a", new Date(NOW.getTime() - 3 * HOUR)), "sent");
+    subscribe("b", new Date(NOW.getTime() - 3 * HOUR));
+    const gone = subscribe("gone", new Date(NOW.getTime() - 3 * HOUR));
+    delivered(gone, "sent");
+    unsubscribe(openNewsletterWriter({ AI_DIGEST_ROOT: root }), gone);
+    expect(ask()).toBe(1);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=2 rows=2 result=partial reason=left`]);
+  });
+
+  it("a subscriber confirmed after sent_at without a row and an unsubscribed one with a row: ok", () => {
+    edition(HOUR);
+    delivered(subscribe("a", new Date(NOW.getTime() - 3 * HOUR)), "sent");
+    subscribe("late", new Date(NOW.getTime() - 10 * MIN));
+    expect(ask()).toBe(0);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=1 rows=1 result=ok`]);
   });
 
   it("confirmed subscribers and no delivery rows: missing, exit 1", () => {
@@ -92,12 +149,18 @@ describe("newsletter check", () => {
     expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=1 rows=0 result=missing`]);
   });
 
-  it("every printed result line matches the wrapper's ERE and carries no address", () => {
+  it("every printed result line matches the wrapper's ERE and carries no address or token", () => {
     edition(HOUR);
-    subscribe("a", new Date(NOW.getTime() - 3 * HOUR));
+    const t = subscribe("a", new Date(NOW.getTime() - 3 * HOUR));
     ask();
     expect(new RegExp(NEWSLETTER_CHECK_ERE).test(out[0]!)).toBe(true);
-    expect(out.join("\n") + err.join("\n")).not.toMatch(/@|zzsub/);
+    out.length = 0;
+    subscribe("b", new Date(NOW.getTime() - 3 * HOUR));
+    delivered(t, "sent");
+    ask();
+    expect(out[0]).toContain("result=partial");
+    expect(new RegExp(NEWSLETTER_CHECK_ERE).test(out[0]!)).toBe(true);
+    expect(out.join("\n") + err.join("\n")).not.toMatch(/@|zzsub|[0-9a-f]{32}/);
   });
 
   it.each([

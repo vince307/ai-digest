@@ -41,7 +41,7 @@ const INTRO: Record<string, string> = {
   "ai-digest-tuesday.service": "Wtorkowy run (build-digest → send) zakończył się błędem.",
   // DESIGN-GAP: sentence proposed by the plan (owner accepts it in a [human] row).
   "ai-digest-newsletter.service":
-    "Wysyłka wydania do subskrybentów zakończyła się błędem. Twój mail wydania wyszedł wcześniej i nie jest tym dotknięty; linia `newsletter: send` poniżej mówi, ile adresów zostało — następne uruchomienie (ponowienie 07:30 albo `systemctl start ai-digest-newsletter.service`) wznowi wysyłkę.",
+    "Wysyłka wydania do subskrybentów zakończyła się błędem. Twój mail wydania wyszedł wcześniej i nie jest tym dotknięty; linia `newsletter: send` poniżej mówi, ile adresów zostało — następne uruchomienie wznowi wysyłkę: po liście z 06:00 ponowi ją przebieg 07:30, w każdym innym wypadku uruchom `systemctl start ai-digest-newsletter.service` w ciągu 36 h od wysłania wydania.",
   "ai-digest-check.service": "Kontrola: wydanie digestu nie wyszło, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
 };
 
@@ -104,8 +104,8 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   "send-not-built": "send nie znalazł zbudowanego wydania (`not built` albo `has no edition row`); uruchom `build-digest`, potem `send <wydanie>`. Po ręcznym `send` uruchom listę: `systemctl start ai-digest-newsletter.service` (runbook § 15).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "send-error": "send nie mógł zacząć wysyłki albo przerwał ją błędem (`cannot start the send` / `error:`); przyczyna na końcu linii `send:`. Po ręcznym `send` uruchom listę: `systemctl start ai-digest-newsletter.service` (runbook § 15).",
-  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
-  "edition-uncertain": "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7).",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row); audit-165 appends the list hint.
+  "edition-uncertain": "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7). Po `send --confirm` albo ręcznym `send` uruchom listę w ciągu 36 h: `systemctl start ai-digest-newsletter.service` (runbook § 15).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   // DESIGN-GAP: rewritten by plan review F1 of audit-s09-fixes (replaces the text accepted in H-280…H-292; the owner accepts it in a [human] row).
   "edition-orphaned":
@@ -125,6 +125,12 @@ export const CHECK_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan audit-batch-2026-12 (owner accepts it in a [human] row).
   "newsletter-missing":
     "Wydanie wysłane w ciągu ostatnich 36 h ma potwierdzonych subskrybentów, ale lista nie została do nich wysłana (`newsletter_check=missing`) — uruchom `systemctl start ai-digest-newsletter.service` (runbook § 15).",
+  // DESIGN-GAP: new sentence proposed by the plan audit-165-newsletter-demo-fixes (owner accepts it in a [human] row).
+  "newsletter-partial":
+    "Wysyłka listy dla wydania z ostatnich 36 h nie objęła wszystkich potwierdzonych subskrybentów (`newsletter_check=partial reason=left`) albo ma niepotwierdzone doręczenia (`reason=started`) — przy `left` uruchom `systemctl start ai-digest-newsletter.service` (wznowi od brakujących), przy `started` sprawdź linię `run: mode=newsletter detail started=` w `ssh ad-ops runs` (runbook § 15).",
+  // DESIGN-GAP: new sentence proposed by the plan audit-165-newsletter-demo-fixes (owner accepts it in a [human] row).
+  "demo-db":
+    "Magazyn kontaktów demo (root/data/demo.db) jest nieczytelny albo ma wersję spoza obrazu (`run: mode=check demo_db=<słowo>`): wejścia demo i „Kontakty demo” nie działają — sprawdź `ssh ad-ops status` (`portal_demo_db=`) i runbook § 16.",
   // DESIGN-GAP: replaces the Friday sentence in the check mail (plan audit-batch-2026-12; the owner accepts it in a [human] row).
   "edition-orphaned":
     "Tydzień jest oznaczony jako wysłany, ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`), np. po odtworzeniu kopii — sprawdź w skrzynce, czy wyszły oba wydania tego tygodnia (runbook § 7).",
@@ -137,7 +143,7 @@ export const ORIGIN_MISMATCH_MAX = 3;
 const ORIGIN_MISMATCH_RE = / origin_mismatch=([0-9]+)(?= |$)/;
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const DOOR_FAILED_CLAUSE =
-  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
+  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) albo link demo mógł nie dotrzeć (`demo_request=failed`; odwiedzający widział potwierdzenie) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const ORIGIN_MISMATCH_CLAUSE =
   "`origin_mismatch=` co najmniej 3: formularz zapisu, prośby testera lub demo odrzucił w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";

@@ -2,7 +2,9 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closeNewsletterDbs, newsletterDbPath, openNewsletterWriter, recordSignup } from "./db/newsletter";
+import { closeNewsletterDbs, confirm, newsletterDbPath, openNewsletterWriter, recordSignup } from "./db/newsletter";
+import { closeEditionsDbs, createEditionStore, openEditionsWriter } from "./db/editions";
+import { closeNewsletterSendsDbs, createDeliveryStore, openNewsletterSendsWriter, subscriberKey } from "./db/newsletter-sends";
 import { clearReadOnlyHandles } from "./db/read-only";
 import { NEWSLETTER_CHECK_PREDATES_ERE, NEWSLETTER_USAGE_PREDATES } from "../../deploy/engine-line-fixtures";
 import { runNewsletter, USAGE, type RunNewsletterDeps } from "./run-newsletter";
@@ -148,5 +150,27 @@ describe("runNewsletter check", () => {
     expect(await run("check")).toBe(0);
     expect(out).toEqual(["newsletter: check edition=none confirmed=0 rows=0 result=skipped reason=no_edition"]);
     expect(existsSync(join(root, "data"))).toBe(false);
+  });
+
+  it("a partial list: the partial line, no token or address, exit 1", async () => {
+    const ed = createEditionStore(openEditionsWriter(root));
+    ed.saveBuilt("2026-W48-5", "digest/2026-W48-5.md", NOW);
+    ed.markSent("2026-W48-5", new Date(NOW.getTime() - 3_600_000));
+    closeEditionsDbs();
+    const db = openNewsletterWriter(env());
+    const tokens: string[] = [];
+    for (const a of [A, B]) {
+      const r = recordSignup(db, a, new Date(NOW.getTime() - DAY));
+      if (r.kind !== "mail") throw new Error("seed");
+      confirm(db, r.confirmToken, new Date(NOW.getTime() - DAY));
+      tokens.push(r.unsubscribeToken);
+    }
+    const sends = createDeliveryStore(openNewsletterSendsWriter(root));
+    sends.begin("2026-W48-5", subscriberKey(tokens[0]!), NOW);
+    sends.markSent("2026-W48-5", subscriberKey(tokens[0]!), NOW);
+    closeNewsletterSendsDbs();
+    expect(await run("check")).toBe(1);
+    expect(out).toEqual(["newsletter: check edition=2026-W48-5 confirmed=2 rows=1 result=partial reason=left"]);
+    expect(out.join("") + err.join("")).not.toMatch(/@|zzsub/);
   });
 });

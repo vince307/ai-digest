@@ -9,6 +9,7 @@ import { isoWeek } from "./digest/week";
 import { digestFiles } from "./digest/files";
 import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
+import { runActiveMarker } from "./status/run-active";
 import { composeDigestMail } from "./mail/compose";
 import { effectiveRecipients, type EffectiveRecipients } from "./settings/recipients";
 import {
@@ -30,6 +31,8 @@ export interface RunSendDeps {
   transport: (config: MailConfig) => MailTransport;
   /** Opens `editions.db` of the root (only called when the file exists); a test seam for the cross-file fault rows. */
   openEditions?: (root: string) => Db;
+  /** The live wrapper marker of the root (`send --confirm` refuses while a scheduled run is in flight); a test seam. */
+  runActive?: (root: string, now: Date) => { mode: string } | null;
   /** The digest's destination; defaults to the stored list with the `MAIL_TO` fallback. */
   recipients?: (env: Record<string, string | undefined>) => EffectiveRecipients;
   out: (line: string) => void;
@@ -173,8 +176,8 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
 }
 
 /**
- * `send --confirm <label>`: the owner checked the inbox and the uncertain send did arrive, so the marker becomes the
- * sent time without mailing again. Reads no SMTP configuration. Exit 0 confirmed, 1 not uncertain, 2 usage or a fault.
+ * `send --confirm <label>`: the owner checked the inbox and the uncertain send did arrive, so `sent_at` becomes the
+ * confirm time without mailing again. Reads no SMTP configuration. Exit 0 confirmed, 1 not uncertain, 2 usage or a fault.
  */
 async function runConfirm(deps: RunSendDeps, rest: string[]): Promise<number> {
   const label = rest[0];
@@ -185,6 +188,13 @@ async function runConfirm(deps: RunSendDeps, rest: string[]): Promise<number> {
   const parsed = parseEdition(label);
   const week = parsed?.week ?? label;
   const tag = `week=${week}${parsed ? ` edition=${label}` : ""}`;
+  // The confirm time: read once, before the transaction. `sent_at` is the moment the engine learned the mail was delivered.
+  const at = deps.now();
+  const live = (deps.runActive ?? ((root, now) => runActiveMarker({ AI_DIGEST_ROOT: root }, now, { logError: deps.err })))(deps.root, at);
+  if (live !== null) {
+    deps.out(`send: ${tag} not confirmed: run active (mode=${live.mode}); try again after it ends`);
+    return 1;
+  }
   let db: Db;
   try {
     db = deps.openDatabase(engineDbPath(deps.root));
@@ -211,24 +221,23 @@ async function runConfirm(deps: RunSendDeps, rest: string[]): Promise<number> {
         const weekRow = store.digest(week);
         if (!parsed) {
           const state = legacyState(weekRow);
-          const at = weekRow?.sendStartedAt ?? null;
-          if (state !== "uncertain" || at === null) return { state };
-          store.markSent(week, new Date(at));
-          return { at };
+          if (state !== "uncertain" || weekRow?.sendStartedAt == null) return { state };
+          store.markSent(week, at);
+          return { at: at.toISOString() };
         }
         const weekEds = editions?.editionsOfWeek(week) ?? [];
         const ed = weekEds.find((e) => e.label === label);
         if (!ed || !editions) return { state: "missing" };
         const state = editionSendState(ed, weekRow, weekEds);
-        const at = ed.sendStartedAt ?? weekRow?.sendStartedAt ?? null;
-        if (state !== "uncertain" || at === null) return { state };
-        mirror.sent(week, new Date(at), ed.sentAt);
-        editions.markSent(label, new Date(at));
-        return { at };
+        if (state !== "uncertain" || (ed.sendStartedAt ?? weekRow?.sendStartedAt ?? null) === null) return { state };
+        mirror.sent(week, at, ed.sentAt);
+        editions.markSent(label, at);
+        return { at: at.toISOString() };
       })
       .immediate();
     if ("at" in result) {
       deps.out(`send: ${tag} confirmed sent_at=${result.at} (no mail)`);
+      deps.out(`send: ${tag} list: systemctl start ai-digest-newsletter.service (within 36 h)`);
       return 0;
     }
     deps.out(`send: ${tag} not uncertain (state=${result.state}); nothing confirmed`);

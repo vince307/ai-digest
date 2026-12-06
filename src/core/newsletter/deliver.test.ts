@@ -234,6 +234,16 @@ describe("deliverEdition", () => {
     expect(created).toBe(0);
   });
 
+  it("an edition confirmed 1 h ago after a send started 40 h ago is delivered, not stale (OB-433)", async () => {
+    edition();
+    openEditionsWriter(root).prepare("UPDATE editions SET send_started_at = ? WHERE label = ?").run(new Date(NOW.getTime() - 40 * HOUR).toISOString(), LABEL);
+    subscribe(["a"]);
+    const f = fake();
+    expect(await run(f)).toBe(0);
+    expect(f.sent).toHaveLength(1);
+    expect(out.join("\n")).not.toContain("reason=stale");
+  });
+
   it("an absent store and an empty list are skipped words, no transport, nothing created", async () => {
     edition();
     const f = fake();

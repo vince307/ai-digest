@@ -455,6 +455,9 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.subject).toBe("AI Digest — błąd: ai-digest-newsletter.service (exit 1)");
     expect(m.text).toContain("Wysyłka wydania do subskrybentów zakończyła się błędem.");
     expect(m.text).toContain("Twój mail wydania wyszedł wcześniej");
+    expect(m.text).toContain("po liście z 06:00 ponowi ją przebieg 07:30");
+    expect(m.text).toContain("w ciągu 36 h od wysłania wydania");
+    expect(m.text).toContain("ile adresów zostało — następne uruchomienie wznowi wysyłkę: po liście");
     expect(m.text).not.toContain("Piątkowy");
     expect(m.text).not.toContain("Jednostka ai-digest-newsletter.service");
   });
@@ -540,7 +543,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     ["build-failed", "build-digest nie zbudował wydania (exit ≥ 2)"],
     ["send-not-built", "send nie znalazł zbudowanego wydania"],
     ["send-error", "send nie mógł zacząć wysyłki albo przerwał ją błędem"],
-    ["edition-uncertain", "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7)."],
+    ["edition-uncertain", "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7). Po `send --confirm` albo ręcznym `send` uruchom listę w ciągu 36 h: `systemctl start ai-digest-newsletter.service` (runbook § 15)."],
     ["edition-orphaned", "Tydzień jest oznaczony jako wysłany we wtorek"],
     ["newsletter-start", "Jednostka wysyłki wydania do subskrybentów"],
   ])("%s adds its Friday sentence (DESIGN-GAP)", async (reason, sentence) => {
@@ -590,6 +593,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
       expect(t).toContain("szczegóły: `ssh ad-ops runs`, runbook § 16. `door_failed=` powyżej 0");
       expect(t).toContain(D);
       expect(t).toContain("`tester_request=failed|uncertain`");
+      expect(t).toContain("link demo mógł nie dotrzeć (`demo_request=failed`");
       expect(t).toContain("`newsletter_unsubscribe=busy via=one_click`");
       expect(t).toContain("dostawca poczty ponowił wypis i nic nie zginęło");
       expect(t).not.toContain(O);
@@ -726,6 +730,26 @@ describe("check mail: the reasons line (daily-guardian OB-249)", () => {
     const first = parse(fake.raws[0]!).text.split("\n")[0];
     expect(first).toBe(`${PLAIN} Powody: newsletter-missing. ${CHECK_SENTENCE["newsletter-missing"]}`);
     expect(first).toContain("systemctl start ai-digest-newsletter.service");
+  });
+
+  it("a newsletter-partial reason appends its sentence with both reasons and the manual start command", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=newsletter-partial");
+    const first = parse(fake.raws[0]!).text.split("\n")[0];
+    expect(first).toBe(`${PLAIN} Powody: newsletter-partial. ${CHECK_SENTENCE["newsletter-partial"]}`);
+    expect(first).toContain("reason=left");
+    expect(first).toContain("reason=started");
+    expect(first).toContain("systemctl start ai-digest-newsletter.service");
+  });
+
+  it("a demo-db reason appends its sentence naming the check line, the status key and the runbook", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=demo-db");
+    const first = parse(fake.raws[0]!).text.split("\n")[0];
+    expect(first).toBe(`${PLAIN} Powody: demo-db. ${CHECK_SENTENCE["demo-db"]}`);
+    expect(first).toContain("run: mode=check demo_db=");
+    expect(first).toContain("portal_demo_db=");
+    expect(first).toContain("runbook § 16");
   });
 
   it("a portal-url reason appends its sentence", async () => {
