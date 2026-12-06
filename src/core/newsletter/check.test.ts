@@ -63,6 +63,14 @@ describe("newsletter check", () => {
     expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=0 rows=0 result=skipped reason=stale`]);
   });
 
+  it("an edition confirmed 1 h ago after a send started 40 h ago is missing, not stale (OB-433)", () => {
+    edition(HOUR);
+    openEditionsWriter(root).prepare("UPDATE editions SET send_started_at = ? WHERE label = ?").run(new Date(NOW.getTime() - 40 * HOUR).toISOString(), LABEL);
+    subscribe("a", new Date(NOW.getTime() - 48 * HOUR));
+    expect(ask()).toBe(1);
+    expect(out).toEqual([`newsletter: check edition=${LABEL} confirmed=1 rows=0 result=missing`]);
+  });
+
   it("no newsletter store: skipped no_store", () => {
     edition(HOUR);
     expect(ask()).toBe(0);

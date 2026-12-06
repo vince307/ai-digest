@@ -601,12 +601,12 @@ changes. A rollback to the previous image is safe (combination table above). `de
 
 #### Automated
 
-- [ ] 1.1 `run-send.test.ts` (temp stores, fixed clock): an uncertain edition confirmed 40 h after its `send_started_at` → `sent_at` of the edition and of the week row both equal the injected confirm time, `send_started_at` unchanged, the confirm line prints that time and is followed by the list hint line, exit 0, no transport created; the week-row-only uncertain edition and a legacy week likewise get the confirm time; a live run-active marker (seam) → the refusal line, exit 1, no row changed; a stale or absent marker → confirmed; existing refusal rows (`not uncertain`, usage, bare week with editions) unchanged.
-- [ ] 1.2 `run-check-sent.test.ts` „check-sent after send --confirm”: expects `sent at <confirm time>`.
-- [ ] 1.3 `check.test.ts`: an edition whose `send_started_at` is 40 h old but confirmed 1 h ago, with confirmed subscribers and no sends store → `result=missing` exit 1 (not `stale`); `deliver.test.ts`: the same edition is delivered, not `skipped reason=stale`.
-- [ ] 1.4 `run-notify-failure.test.ts`: the `edition-uncertain` mail carries the list hint; the FRIDAY_SENTENCE key-equality test still green.
-- [ ] 1.5 Deliberate breaks, each red then restored, meta-check in handoff §3: write `new Date(at)` from `send_started_at` again (the confirm-time row and the `check.test.ts` missing row go red); drop the run-active guard (the refusal row goes red); confirm the run-active seam row does not pass merely because the database open fails (meta-check: the row asserts rows unchanged AND the refusal text).
-- [ ] 1.6 Gate: lint, typecheck, Vitest baseline (267 files / 5372 tests at `f185e03`, re-measured on the branch) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 1.1 `run-send.test.ts` (temp stores, fixed clock): an uncertain edition confirmed 40 h after its `send_started_at` → `sent_at` of the edition and of the week row both equal the injected confirm time, `send_started_at` unchanged, the confirm line prints that time and is followed by the list hint line, exit 0, no transport created; the week-row-only uncertain edition and a legacy week likewise get the confirm time; a live run-active marker (seam) → the refusal line, exit 1, no row changed; a stale or absent marker → confirmed; existing refusal rows (`not uncertain`, usage, bare week with editions) unchanged.
+- [x] 1.2 `run-check-sent.test.ts` „check-sent after send --confirm”: expects `sent at <confirm time>`.
+- [x] 1.3 `check.test.ts`: an edition whose `send_started_at` is 40 h old but confirmed 1 h ago, with confirmed subscribers and no sends store → `result=missing` exit 1 (not `stale`); `deliver.test.ts`: the same edition is delivered, not `skipped reason=stale`.
+- [x] 1.4 `run-notify-failure.test.ts`: the `edition-uncertain` mail carries the list hint; the FRIDAY_SENTENCE key-equality test still green.
+- [x] 1.5 Deliberate breaks, each red then restored, meta-check in handoff §3: write `new Date(at)` from `send_started_at` again (the confirm-time row and the `check.test.ts` missing row go red); drop the run-active guard (the refusal row goes red); confirm the run-active seam row does not pass merely because the database open fails (meta-check: the row asserts rows unchanged AND the refusal text).
+- [x] 1.6 Gate: lint, typecheck, Vitest baseline (267 files / 5372 tests at `f185e03`, re-measured on the branch) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
 
 #### Manual
 

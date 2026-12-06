@@ -540,7 +540,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     ["build-failed", "build-digest nie zbudował wydania (exit ≥ 2)"],
     ["send-not-built", "send nie znalazł zbudowanego wydania"],
     ["send-error", "send nie mógł zacząć wysyłki albo przerwał ją błędem"],
-    ["edition-uncertain", "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7)."],
+    ["edition-uncertain", "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7). Po `send --confirm` albo ręcznym `send` uruchom listę w ciągu 36 h: `systemctl start ai-digest-newsletter.service` (runbook § 15)."],
     ["edition-orphaned", "Tydzień jest oznaczony jako wysłany we wtorek"],
     ["newsletter-start", "Jednostka wysyłki wydania do subskrybentów"],
   ])("%s adds its Friday sentence (DESIGN-GAP)", async (reason, sentence) => {
