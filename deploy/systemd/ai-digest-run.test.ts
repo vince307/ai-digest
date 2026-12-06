@@ -4342,6 +4342,15 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
         expect(r.code).toBeGreaterThanOrEqual(1);
       });
 
+      it("partial: the check line, the reason newsletter-partial, exit >= 1 (OB-434)", () => {
+        for (const reason of ["left", "started"]) {
+          const r = nl(LINE("partial", ` reason=${reason}`), "1");
+          expect(r.out).toContain("run: mode=check newsletter_check=partial\n");
+          expect(endLine(r)).toBe("run: mode=check alert=yes reasons=newsletter-partial");
+          expect(r.code).toBeGreaterThanOrEqual(1);
+        }
+      });
+
       it.each([
         ["ok", LINE("ok"), "0"],
         ["skipped", "newsletter: check edition=none confirmed=0 rows=0 result=skipped reason=no_edition\n", "0"],
@@ -4378,6 +4387,8 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
         expect(sh).toContain(`NEWSLETTER_CHECK_ERE='${NEWSLETTER_CHECK_ERE}'`);
         expect(sh).toContain(`NEWSLETTER_CHECK_PREDATES_ERE='${NEWSLETTER_CHECK_PREDATES_ERE}'`);
         expect(new RegExp(NEWSLETTER_CHECK_ERE).test(LINE("missing").trim())).toBe(true);
+        expect(new RegExp(NEWSLETTER_CHECK_ERE).test(LINE("partial", " reason=left").trim())).toBe(true);
+        expect(new RegExp(NEWSLETTER_CHECK_ERE).test(LINE("partial", " reason=started").trim())).toBe(true);
         expect(new RegExp(NEWSLETTER_CHECK_ERE).test(NEWSLETTER_SEND_COUNTS_SAMPLE)).toBe(false);
       });
     });

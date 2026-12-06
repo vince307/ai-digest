@@ -618,14 +618,14 @@ changes. A rollback to the previous image is safe (combination table above). `de
 
 #### Automated
 
-- [ ] 2.1 `newsletter.test.ts` / `newsletter-sends.test.ts`: `confirmedTokensAtOrBefore` excludes unsubscribed and later-confirmed rows; `deliveryStates` returns one entry per key with its state.
-- [ ] 2.2 `check.test.ts` / `run-newsletter.test.ts`: 2 expected, both `sent` → `ok`; 2 expected, one `sent` + one `rejected` → `ok`; 2 expected, one row → `partial reason=left` exit 1; 2 expected, one `started` → `partial reason=started` exit 1; a row for a subscriber unsubscribed since and a subscriber confirmed after `sent_at` without a row → `ok`; rows 0 → `missing` unchanged; no token or address in any output.
-- [ ] 2.3 `ai-digest-run.test.ts` (fake docker): a stubbed `partial reason=left` line → `run: mode=check newsletter_check=partial` and `reasons=…newsletter-partial`; `ok`/`skipped`/`missing` rows unchanged; the fixture/wrapper `NEWSLETTER_CHECK_ERE` equality green; the real `partial` line from `check.ts` matches the ERE; the CHECK_SENTENCE literal-word test green.
-- [ ] 2.4 `run-notify-failure.test.ts`: a check mail with `newsletter-partial` carries the sentence; the newsletter failure mail carries the new INTRO.
-- [ ] 2.5 `journal-emitters-scan.test.ts` green with the new row.
-- [ ] 2.6 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
-- [ ] 2.7 Deliberate breaks, each red then restored, meta-check in handoff §3: compare totals (`rows >= confirmed`) instead of keys (the unsubscribed-since row goes red: proves the key comparison, not the count); treat `started` as finished (the `reason=started` row goes red); drop `partial` from the wrapper ERE copy only (the equality test goes red); remove the `check_fail newsletter-partial` while keeping the sentence (the literal-word test goes red).
-- [ ] 2.8 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 2.1 `newsletter.test.ts` / `newsletter-sends.test.ts`: `confirmedTokensAtOrBefore` excludes unsubscribed and later-confirmed rows; `deliveryStates` returns one entry per key with its state.
+- [x] 2.2 `check.test.ts` / `run-newsletter.test.ts`: 2 expected, both `sent` → `ok`; 2 expected, one `sent` + one `rejected` → `ok`; 2 expected, one row → `partial reason=left` exit 1; 2 expected, one `started` → `partial reason=started` exit 1; a row for a subscriber unsubscribed since and a subscriber confirmed after `sent_at` without a row → `ok`; rows 0 → `missing` unchanged; no token or address in any output.
+- [x] 2.3 `ai-digest-run.test.ts` (fake docker): a stubbed `partial reason=left` line → `run: mode=check newsletter_check=partial` and `reasons=…newsletter-partial`; `ok`/`skipped`/`missing` rows unchanged; the fixture/wrapper `NEWSLETTER_CHECK_ERE` equality green; the real `partial` line from `check.ts` matches the ERE; the CHECK_SENTENCE literal-word test green.
+- [x] 2.4 `run-notify-failure.test.ts`: a check mail with `newsletter-partial` carries the sentence; the newsletter failure mail carries the new INTRO.
+- [x] 2.5 `journal-emitters-scan.test.ts` green with the new row.
+- [x] 2.6 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
+- [x] 2.7 Deliberate breaks, each red then restored, meta-check in handoff §3: compare totals (`rows >= confirmed`) instead of keys (the unsubscribed-since row goes red: proves the key comparison, not the count); treat `started` as finished (the `reason=started` row goes red); drop `partial` from the wrapper ERE copy only (the equality test goes red); remove the `check_fail newsletter-partial` while keeping the sentence (the literal-word test goes red).
+- [x] 2.8 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
 
 #### Manual
 

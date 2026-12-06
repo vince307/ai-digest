@@ -41,7 +41,7 @@ const INTRO: Record<string, string> = {
   "ai-digest-tuesday.service": "Wtorkowy run (build-digest → send) zakończył się błędem.",
   // DESIGN-GAP: sentence proposed by the plan (owner accepts it in a [human] row).
   "ai-digest-newsletter.service":
-    "Wysyłka wydania do subskrybentów zakończyła się błędem. Twój mail wydania wyszedł wcześniej i nie jest tym dotknięty; linia `newsletter: send` poniżej mówi, ile adresów zostało — następne uruchomienie (ponowienie 07:30 albo `systemctl start ai-digest-newsletter.service`) wznowi wysyłkę.",
+    "Wysyłka wydania do subskrybentów zakończyła się błędem. Twój mail wydania wyszedł wcześniej i nie jest tym dotknięty; linia `newsletter: send` poniżej mówi, ile adresów zostało — następne uruchomienie następne uruchomienie wznowi wysyłkę: po liście z 06:00 ponowi ją przebieg 07:30, w każdym innym wypadku uruchom `systemctl start ai-digest-newsletter.service` w ciągu 36 h od wysłania wydania.",
   "ai-digest-check.service": "Kontrola: wydanie digestu nie wyszło, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
 };
 
@@ -125,6 +125,9 @@ export const CHECK_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan audit-batch-2026-12 (owner accepts it in a [human] row).
   "newsletter-missing":
     "Wydanie wysłane w ciągu ostatnich 36 h ma potwierdzonych subskrybentów, ale lista nie została do nich wysłana (`newsletter_check=missing`) — uruchom `systemctl start ai-digest-newsletter.service` (runbook § 15).",
+  // DESIGN-GAP: new sentence proposed by the plan audit-165-newsletter-demo-fixes (owner accepts it in a [human] row).
+  "newsletter-partial":
+    "Wysyłka listy dla wydania z ostatnich 36 h nie objęła wszystkich potwierdzonych subskrybentów (`newsletter_check=partial reason=left`) albo ma niepotwierdzone doręczenia (`reason=started`) — przy `left` uruchom `systemctl start ai-digest-newsletter.service` (wznowi od brakujących), przy `started` sprawdź linię `run: mode=newsletter detail started=` w `ssh ad-ops runs` (runbook § 15).",
   // DESIGN-GAP: replaces the Friday sentence in the check mail (plan audit-batch-2026-12; the owner accepts it in a [human] row).
   "edition-orphaned":
     "Tydzień jest oznaczony jako wysłany, ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`), np. po odtworzeniu kopii — sprawdź w skrzynce, czy wyszły oba wydania tego tygodnia (runbook § 7).",

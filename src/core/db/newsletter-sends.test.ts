@@ -8,6 +8,7 @@ import {
   newsletterSendsDbPath,
   openNewsletterSendsWriter,
   deliveryRowCount,
+  deliveryStates,
   subscriberKey,
   withNewsletterSendsRead,
 } from "./newsletter-sends";
@@ -130,6 +131,21 @@ describe("withNewsletterSendsRead", () => {
       throw Object.assign(new Error("locked"), { code: "SQLITE_BUSY" });
     });
     expect(r).toEqual({ ok: false, state: "busy", code: "SQLITE_BUSY" });
+    clearReadOnlyHandles();
+  });
+});
+
+describe("deliveryStates", () => {
+  it("returns one entry per subscriber key of the edition with its state, nothing of other editions", () => {
+    const st = store();
+    st.begin(ED, K1, T0);
+    st.markSent(ED, K1, T0);
+    st.begin(ED, K2, T0);
+    st.begin("2026-W51-5", K1, T0);
+    st.markRejected("2026-W51-5", K1, 550, T0);
+    const r = withNewsletterSendsRead(root, (db) => [deliveryStates(db, ED), deliveryStates(db, "2026-W50-5")]);
+    expect(r.ok && [...r.value[0]!.entries()].sort()).toEqual([[K1, "sent"], [K2, "started"]].sort());
+    expect(r.ok && r.value[1]!.size).toBe(0);
     clearReadOnlyHandles();
   });
 });

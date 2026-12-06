@@ -170,7 +170,7 @@ export const NEWSLETTER_STORE_ERE = "^newsletter: send store=(busy|unavailable) 
 
 /** The one result line of `newsletter check` (the 09:15 check's question, plan audit-batch-2026-12 phase 1); a copy in the wrapper is kept equal by a test. */
 export const NEWSLETTER_CHECK_ERE =
-  "^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$";
+  "^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|partial|skipped)( reason=[a-z_]{1,20})?$";
 
 /** The usage text of an image that has `send` but not `check`: the check reads it as "image predates". */
 export const NEWSLETTER_CHECK_PREDATES_ERE = "^usage: newsletter counts \\| remove <address> \\| prune( \\| send)?$";

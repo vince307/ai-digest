@@ -11,6 +11,8 @@ import {
   closeNewsletterDbs,
   confirm,
   confirmedSubscribers,
+  confirmedCountAtOrBefore,
+  confirmedTokensAtOrBefore,
   isConfirmed,
   counts,
   newsletterDbPath,
@@ -300,5 +302,19 @@ describe("confirmedSubscribers and isConfirmed", () => {
     expect(isConfirmed(w(), "nope")).toBe(false);
     expect(unsubscribe(w(), m.unsubscribeToken)).toBe("ok");
     expect(isConfirmed(w(), m.unsubscribeToken)).toBe(false);
+  });
+});
+
+describe("confirmedTokensAtOrBefore", () => {
+  it("returns the tokens of confirmed rows confirmed at or before the moment, never pending, unsubscribed or later ones", () => {
+    const a = confirmed(addr("a"), at(MIN));
+    const edge = confirmed(addr("edge"), at(2 * MIN));
+    confirmed(addr("later"), at(3 * MIN));
+    mail(addr("pending"), at(MIN));
+    const gone = confirmed(addr("gone"), at(MIN));
+    expect(unsubscribe(w(), gone.unsubscribeToken)).toBe("ok");
+    const tokens = confirmedTokensAtOrBefore(w(), at(2 * MIN).toISOString());
+    expect([...tokens].sort()).toEqual([a.unsubscribeToken, edge.unsubscribeToken].sort());
+    expect(tokens.length).toBe(confirmedCountAtOrBefore(w(), at(2 * MIN).toISOString()));
   });
 });

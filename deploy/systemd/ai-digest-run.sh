@@ -167,7 +167,7 @@ NEWSLETTER_DEAD_ERE='^newsletter: send dead=([0-9]+) editions=3$'
 NEWSLETTER_STORE_ERE='^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \| .*)?$'
 # Copies of deploy/engine-line-fixtures.ts NEWSLETTER_CHECK_ERE and NEWSLETTER_CHECK_PREDATES_ERE (a test keeps them equal): the
 # 09:15 check's `newsletter check` result line and the usage text of an image that has `send` but not `check`.
-NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$'
+NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|partial|skipped)( reason=[a-z_]{1,20})?$'
 NEWSLETTER_CHECK_PREDATES_ERE='^usage: newsletter counts \| remove <address> \| prune( \| send)?$'
 NEWSLETTER_CHECK=unknown
 NEWSLETTER_SEND_ERE='^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$'
@@ -753,7 +753,7 @@ daily_alerts() {
 # check_alerts <step>: reads the captured output of one check step (called inside `step`; the capture file does not outlive
 # it). For `check-sent` it sets CHECK_ORPHANED=yes when the output carries the orphan suffix (`sent at <ts> by=week
 # orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7); mode_check and check_previous read
-# the flag right after their step. For `newsletter-check` it sets NEWSLETTER_CHECK to ok|missing|skipped (the engine's result
+# the flag right after their step. For `newsletter-check` it sets NEWSLETTER_CHECK to ok|missing|partial|skipped (the engine's result
 # line), predates (the previous image's usage text with exit 2), busy|unavailable (the engine's store line) or unknown.
 CHECK_ORPHANED=no
 check_alerts() {
@@ -1881,13 +1881,14 @@ mode_check() {
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed
   # OB-426: did the latest sent edition reach the list? The step's own exit is a signal, never a fault of the check: WORST is
-  # saved and restored around it, so only the reason newsletter-missing (through RUN_REASONS) can raise the exit. A previous
+  # saved and restored around it, so only the reasons newsletter-missing and newsletter-partial (through RUN_REASONS) can raise the exit. A previous
   # image (`predates`), a busy or unreadable store and a timeout read as notices.
   worst_before="$WORST"
   step newsletter-check no no 30 newsletter check
   WORST="$worst_before"
   echo "run: mode=check newsletter_check=$NEWSLETTER_CHECK"
   if [[ "$NEWSLETTER_CHECK" == missing ]]; then check_fail newsletter-missing; fi
+  if [[ "$NEWSLETTER_CHECK" == partial ]]; then check_fail newsletter-partial; fi
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7)

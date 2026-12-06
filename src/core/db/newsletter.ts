@@ -181,6 +181,12 @@ export function confirmedCountAtOrBefore(db: Db, atIso: string): number {
   return (db.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE state = 'confirmed' AND confirmed_at <= ?").get(atIso) as { n: number }).n;
 }
 
+/** Unsubscribe tokens of the confirmed subscribers confirmed at or before `atIso`: the same predicate as `confirmedCountAtOrBefore`. */
+export function confirmedTokensAtOrBefore(db: Db, atIso: string): string[] {
+  const rows = db.prepare("SELECT unsubscribe_token AS t FROM subscribers WHERE state = 'confirmed' AND confirmed_at <= ?").all(atIso) as { t: string }[];
+  return rows.map((r) => r.t);
+}
+
 /** Whether this unsubscribe token still belongs to a confirmed row (re-checked before each list mail). */
 export function isConfirmed(db: Db, unsubscribeToken: string): boolean {
   return db.prepare("SELECT 1 FROM subscribers WHERE unsubscribe_token = ? AND state = 'confirmed'").get(unsubscribeToken) !== undefined;

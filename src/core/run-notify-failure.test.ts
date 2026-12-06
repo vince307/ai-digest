@@ -455,6 +455,8 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.subject).toBe("AI Digest — błąd: ai-digest-newsletter.service (exit 1)");
     expect(m.text).toContain("Wysyłka wydania do subskrybentów zakończyła się błędem.");
     expect(m.text).toContain("Twój mail wydania wyszedł wcześniej");
+    expect(m.text).toContain("po liście z 06:00 ponowi ją przebieg 07:30");
+    expect(m.text).toContain("w ciągu 36 h od wysłania wydania");
     expect(m.text).not.toContain("Piątkowy");
     expect(m.text).not.toContain("Jednostka ai-digest-newsletter.service");
   });
@@ -725,6 +727,16 @@ describe("check mail: the reasons line (daily-guardian OB-249)", () => {
     await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=newsletter-missing");
     const first = parse(fake.raws[0]!).text.split("\n")[0];
     expect(first).toBe(`${PLAIN} Powody: newsletter-missing. ${CHECK_SENTENCE["newsletter-missing"]}`);
+    expect(first).toContain("systemctl start ai-digest-newsletter.service");
+  });
+
+  it("a newsletter-partial reason appends its sentence with both reasons and the manual start command", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=newsletter-partial");
+    const first = parse(fake.raws[0]!).text.split("\n")[0];
+    expect(first).toBe(`${PLAIN} Powody: newsletter-partial. ${CHECK_SENTENCE["newsletter-partial"]}`);
+    expect(first).toContain("reason=left");
+    expect(first).toContain("reason=started");
     expect(first).toContain("systemctl start ai-digest-newsletter.service");
   });
 
