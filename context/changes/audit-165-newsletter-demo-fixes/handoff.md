@@ -1,17 +1,18 @@
 # Handoff — `audit-165-newsletter-demo-fixes` (slice fix:audit-165-newsletter-demo-fixes)
 
-Written by the `/10x-new` step of run `2026-12-06-audit-165-fixes`: the change identity exists with the audit-claim table,
-scope, follow-up takes and the migration stance. Next agent: do not add an `editions-migrations`/`newsletter-sends-migrations`
-file for OB-433 — the previous image throws `DB_TOO_NEW` on a newer track (`src/core/db/open.ts`), see change.md § Migration.
+Written by the `/10x-research` step of run `2026-12-06-audit-165-fixes`: `research.md` holds a design per finding, no
+migration, and a 5-phase shape. Next agent: OB-433 is option (a), `sent_at` = confirm time. It reverses decision 4 of
+`audit-batch-2026-12`, so it is `[human-review]`. Do not keep the frozen demo fixture row as `checkReasons: []`: fixtures
+run against the current parsers (research § 3).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-165-newsletter-demo-fixes`, cut from `main` at `cd5de9d` (prod `f185e03` + AGENTS doc-path fix) |
-| Commits | 1 on top of `cd5de9d` (this step: `docs(audit-165-newsletter-demo-fixes): change identity (autonomous run)`) |
+| Commits | 2 on top of `cd5de9d` (`change identity`, then this step's `docs(audit-165-newsletter-demo-fixes): research`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the commit |
 
@@ -19,7 +20,8 @@ file for OB-433 — the previous image throws `DB_TOO_NEW` on a newer track (`sr
 
 | Path | What it is |
 |---|---|
-| `context/changes/audit-165-newsletter-demo-fixes/change.md` | identity: source, timing, claim table (finding claim / repo now / correction), root-cause siblings, follow-up takes, migration stance, copy DESIGN-GAPs, `## Autonomous decisions` |
+| `context/changes/audit-165-newsletter-demo-fixes/research.md` | research. Covers who reads `sent_at` (OB-433), the per-subscriber partial check (OB-434), the `demo_db` surface map with the enumerating test (OB-436), the `doorFailed`/`fault` EREs (OB-437 + demo-account #7), the copies and seams, and the proposed phases |
+| `context/changes/audit-165-newsletter-demo-fixes/change.md` | frontmatter only: `status: preparing` |
 | `context/changes/audit-165-newsletter-demo-fixes/handoff.md` | this file |
 
 ## 3. Verification
@@ -27,42 +29,55 @@ file for OB-433 — the previous image throws `DB_TOO_NEW` on a newer track (`sr
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/audit-165-newsletter-demo-fixes` |
-| `git show origin/docs/observability-audit-2026-12-04-audit-batch:context/audits/observability/2026-12-05_manual-send-and-list-demo-account.md` | read (after `git fetch origin`); OB-433, OB-434, OB-436, OB-437 and § 4 root causes |
-| Claim checks (grep/sed at symbols) | all claims confirmed; OB-433 and OB-434 sharpened, the OB-436 fixture claim corrected — table in change.md |
-| Gate suites (lint, typecheck, Vitest, build, smoke, e2e) | not run: docs-only step, no code changed (baseline on main `f185e03`: unit 267 files / 5372 tests, e2e 153 passed — inherited from the contract, unverified here) |
+| `grep -rln "sentAt\|sent_at" src deploy scripts` + reads at each symbol | readers listed in research § 1. `since` uses `built_at`, not `sent_at`. A normal send writes `sent_at = deps.now()` |
+| Subagent surface map (OB-436/437) | spot-checked: wrapper check echo, `portal_lost_store`, `prod-verify.sh` `mkeys`, `doorFailed` fixture, the literal-`check_fail` CHECK_SENTENCE test. All confirmed |
+| Gate suites | not run: research only, no code changed |
 
 ## 4. Next command
 
-`/10x-research audit-165-newsletter-demo-fixes`
+`/10x-plan audit-165-newsletter-demo-fixes`
 
 ## 5. Open
 
-- Research questions (change.md § Autonomous decisions 3–5): what reads `editions.sent_at` besides the list window
-  (`since` of the next build, `createWeekMirror`, `confirmedCountAtOrBefore`, `orphanedEditions` `ORPHAN_WEEKDAYS`) — decides
-  OB-433 option (a) vs (c); how `gone`/`held`/`started` rows in `src/core/newsletter/deliver.ts` `deliverEdition` compare with
-  `confirmedCountAtOrBefore` for OB-434 without false alarms; whether a structural test enumerating readiness store lines
-  against the wrapper parser, `ad-ops-root` `cmd_status` and `prod-verify.sh` `mkeys` is cheap (audit root cause 3).
-- Compatibility carried: an old wrapper (between deploy and reinstall) reads any new word on `newsletter: check` as `unknown`
-  (`NEWSLETTER_CHECK_ERE` anchored `result=(ok|missing|skipped)`) — no alarm, acceptable; existing words must keep their meaning.
-- DESIGN-GAP copy to be proposed by the plan (owner accepts in `[human]` rows): `FRIDAY_SENTENCE["edition-uncertain"]`,
-  `INTRO["ai-digest-newsletter.service"]`, `CHECK_SENTENCE` for new check reasons, `DOOR_FAILED_CLAUSE`.
-- Deploy timing: deploy + reinstall together, outside Tuesday 2026-12-08 05:00–09:15 and Friday windows, before the owner sets
-  `PORTAL_DEMO=1`.
-- Owner may pull OB-439/OB-449 (demo cap burst, `pending=` count) in as go-live conditions — recorded out of scope.
+- Decisions the owner must review. The plan turns each into a `[human]` row:
+  - OB-433: `sent_at` = confirm time in `src/core/run-send.ts` `runConfirm`. This reverses audit-batch decision 4, whose row 2.6 is still unticked.
+  - New check reasons `newsletter-partial`, `demo-db` and `demo-lost`.
+- DESIGN-GAP sentences (owner accepts in `[human]` rows), all in `src/core/run-notify-failure.ts`:
+  - `FRIDAY_SENTENCE["edition-uncertain"]`
+  - `INTRO["ai-digest-newsletter.service"]`
+  - `CHECK_SENTENCE["newsletter-partial"]` and `["demo-db"]`. A `demo-lost` key would fail the literal-`check_fail` test, because the word is built as `"$1-lost"`.
+  - `DOOR_FAILED_CLAUSE`
+- Copies and seams the plan must keep in step:
+  - `NEWSLETTER_CHECK_ERE` and `PORTAL_ERROR_EREs` (`doorFailed`, `fault`) in `deploy/engine-line-fixtures.ts` must match the wrapper copies, as `ai-digest-run.test.ts` `toContain` requires.
+  - `deploy/readiness-fixtures.ts` feeds both `portal_ready` parsers (wrapper and `ad-ops-root`).
+  - `ad-ops.test.ts` asserts the key order (`portal_landing` after `portal_editions_db`).
+  - `journal-seam.test.ts` has the `doorFailed` rows.
+  - `journal-emitters-scan.test.ts` needs a `TEMPLATES` row for `demo_db=${state}`.
+  - The four-field check line is pinned by a test. Put demo on its own line.
+- Reinstall: phases 2–4 change `deploy/`. The ship step runs deploy plus `prod-reinstall-local.sh` in one sitting, outside Tuesday 2026-12-08 05:00–09:15 and Friday windows, before the owner sets `PORTAL_DEMO=1`.
+- Follow-ups:
+  - Closed by evidence in the plan: `2026-11-17-audit-fixes-ob158` and verdict-skew #4.
+  - Not fired: demo-account #8, if the logging lands in the props.
+- Out of scope, as change.md records: OB-435, OB-439, OB-442, OB-449.
 
 ## 6. Autonomous decisions
 
-Full entries (chosen, rejected, why, what would change the answer) in `change.md` § Autonomous decisions:
-
-1. Next step research (fixed by the step prompt). Would change: none.
-2. Scope: four named findings + same-file follow-ups (demo-account #7 in; audit-batch #7/#8, demo-account #8, OB-443
-   conditional); OB-435/442/448/439/449 out. Would change: owner naming OB-439/OB-449 as go-live conditions.
-3. OB-433 without a migration; option picked by research. Would change: research proving `sent_at` = confirm time harmless
-   → option (a), else (c). `[human-review]` if `sent_at` meaning changes.
-4. OB-434 alarms on a partial list. Would change: research showing false alarms from `confirmed` vs rows — then only on
-   `started` rows. `[human-review]` (new check reason).
-5. OB-436 mirrors `newsletter_db` across status/check/verify plus a `demo-configured` stamp. `[human-review]` (new check
-   reasons). Would change: a cheap enumerating test → added in the same phase.
-6. OB-437 counts `demo_request=failed` in `door_failed=` (threshold 1), `rejected` out. Would change: owner wanting a
-   higher demo threshold.
-7. Deploy timing as § 5. Would change: owner opening the demo door earlier.
+1. **OB-433 → (a), no migration.**
+   - Chosen: `sent_at` = confirm time, plus a `run-active` refusal and a list hint line.
+   - Rejected:
+     - (c) `newsletter send <label>` override: the check would still print a silent `stale`.
+     - (b) another anchor: needs a marker that does not exist.
+     - a column: `DB_TOO_NEW` rollback hazard.
+   - Why: this gives `sent_at` the meaning a normal send already has. The 09:15 check then catches a forgotten list. No reader is harmed (research § 1).
+   - Would change: the owner preferring a silent skip over late delivery. `[human-review]`
+2. **OB-434: per-subscriber hashed-key comparison, new word `partial`.**
+   - Rejected: comparing totals, which gives false alarms after unsubscribes.
+   - Would change: the owner not wanting an alarm for uncertain `started` rows. Then alarm on `left` only. `[human-review]`
+3. **OB-436: separate check line and separate `prod-verify` group.**
+   - Why: this keeps old lines byte-identical, and a missing key does not mute the M-3 group.
+   - The enumerating test is included because it is cheap.
+   - Owner-side logging goes in the props builders, not in `operations.ts`.
+   - Would change: the plan-review preferring one combined line.
+4. **demo-account #7 goes to `fault`, not `door_failed`.** The visitor saw the refusal.
+   - Would change: the owner wanting a threshold of 1.
+5. **Five phases, all tdd except docs (impl).** Phase 3 is `Full e2e: yes`, because it touches the `/` and `/guests` props. No rendered UI change.
