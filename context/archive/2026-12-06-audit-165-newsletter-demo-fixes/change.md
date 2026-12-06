@@ -1,10 +1,10 @@
 ---
 change_id: audit-165-newsletter-demo-fixes
 title: Poprawki audytu #165 (lista po potwierdzonej wysyłce, częściowa lista, demo_db w kontroli, zgubiony link demo)
-status: impl_reviewed
+status: archived
 created: 2026-12-06
 updated: 2026-12-06
-archived_at: null
+archived_at: 2026-12-06T17:34:53Z
 ---
 
 ## Notes
