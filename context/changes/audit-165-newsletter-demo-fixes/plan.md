@@ -656,12 +656,12 @@ changes. A rollback to the previous image is safe (combination table above). `de
 
 #### Automated
 
-- [ ] 4.1 `journal-seam.test.ts`: the new positive and negative rows; the wrapper/fixture equality loop green.
-- [ ] 4.2 `run-notify-failure.test.ts`: the daily mail's D clause names the demo link.
-- [ ] 4.3 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
-- [ ] 4.4 Seam-sweep greps and their results recorded in handoff §3.
-- [ ] 4.5 Deliberate breaks, each red then restored, meta-check in handoff §3: add `demo_request=failed` to the fixture only (the equality loop goes red); add `rejected` to the `doorFailed` alternative (the negative row goes red); put `demo_sample=refused` without the reason restriction into `fault` (the `reason=session` negative row goes red).
-- [ ] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 4.1 `journal-seam.test.ts`: the new positive and negative rows; the wrapper/fixture equality loop green. — 950eb054
+- [x] 4.2 `run-notify-failure.test.ts`: the daily mail's D clause names the demo link. — 950eb054
+- [x] 4.3 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean. — 950eb054
+- [x] 4.4 Seam-sweep greps and their results recorded in handoff §3. — 950eb054
+- [x] 4.5 Deliberate breaks, each red then restored, meta-check in handoff §3: add `demo_request=failed` to the fixture only (the equality loop goes red); add `rejected` to the `doorFailed` alternative (the negative row goes red); put `demo_sample=refused` without the reason restriction into `fault` (the `reason=session` negative row goes red). — 950eb054
+- [x] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — 950eb054
 
 #### Manual
 

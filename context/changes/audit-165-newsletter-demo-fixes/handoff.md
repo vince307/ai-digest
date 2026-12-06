@@ -1,63 +1,60 @@
 # Handoff — `audit-165-newsletter-demo-fixes` (slice fix:audit-165-newsletter-demo-fixes)
 
-Written by the `/10x-tdd phase 3` step of run `2026-12-06-audit-165-fixes`: phase 3 committed as `2c63b8b9`. `demo_db` is now on every surface the audit named (09:15 check line and alarm, `ssh ad-ops status`, `prod-verify.sh`, owner journal lines) and an enumerating test keeps the nine readiness store names bound to all of them.
+Written by the `/10x-tdd phase 4` step of run `2026-12-06-audit-165-fixes`: phase 4 (the last) committed as `950eb054`. A lost demo link now counts in `door_failed=`, an owner-side refusal of the sample in `faults=`; docs, follow-ups and the seam sweep are done. All four phases are implemented.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-165-newsletter-demo-fixes` |
-| Commits | phase 1 `b2c0d80b`, phase 2 `ee4ce156`, phase 3 `2c63b8b9`, plus this docs commit |
+| Commits | phase 1 `b2c0d80b`, phase 2 `ee4ce156`, phase 3 `2c63b8b9`, phase 4 `950eb054`, plus this docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | phase 1: 1.7–1.9 (human/reviewer); phase 2: 2.9, 2.10 (human); phase 3: 3.10, 3.11 (human), 3.12 (reviewer); phase 4 untouched |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | `[human]`/`[reviewer]` only: 1.7–1.9, 2.9, 2.10, 3.10–3.12, 4.7–4.14 |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/readiness-names.test.ts` (new) | enumerating seam: names from `readiness.ts` vs wrapper (parser arm in the one multi-name case line, variable, check echo, `check_fail` arm), `ad-ops-root` (arm + `echo "portal_<name>=`), `prod-verify.sh` (key array); empty `EXCEPTIONS` map with a reason slot |
-| `deploy/readiness-fixtures.ts` | `ReadinessFixture.demo`, `NO_DEMO`; frozen demo row flipped to `demo-db`; rows `absent`, `DB_TOO_OLD`, older image with no line |
-| `deploy/systemd/ai-digest-run.sh` | `PORTAL_DEMO_DB` (parser arm, three resets), own line `run: mode=check demo_db=` after the unchanged four-field line, `check_fail demo-db`, `portal_lost_store demo` (stamp `demo-configured`, reason `demo-lost`) |
-| `deploy/ops/ad-ops-root` | `demo_db` local, arm, `echo "portal_demo_db="` before `portal_landing=` |
-| `scripts/prod-verify.sh` | own group `dkeys=(portal_demo_db)`, own missing-key notice, same `chat_class` rule |
-| `src/app/dashboard/demo-tile.tsx`, `src/app/guests/guests-props.ts` | owner-only `portalLog("demo_db=busy|unavailable")` (optional `LogDeps` last parameter) |
-| `src/core/run-notify-failure.ts` | `CHECK_SENTENCE["demo-db"]` (DESIGN-GAP) |
-| `deploy/README.md` § 16, § 17 | check line, reasons, stamp, status key, prod-verify notice; restore note on `demo-lost` |
-| tests | `readiness-names.test.ts`, `ai-digest-run.test.ts` (demo describe + fixture loop), `ad-ops.test.ts`, `prod-verify.test.ts`, `demo-tile.test.ts`, `demo-contacts.journal.test.ts`, `run-notify-failure.test.ts`, `journal-emitters-scan.test.ts` (TEMPLATES + STATE_WORDS `demo_db=busy`) |
+| `deploy/engine-line-fixtures.ts` | `PORTAL_ERROR_EREs.doorFailed` gains `demo_request=failed`; `fault` gains `demo_sample=refused reason=(config\|file\|compose)` |
+| `deploy/systemd/ai-digest-run.sh` | the two `portal_errors_line` copies of those EREs (kept byte-equal by the equality loop) |
+| `src/core/run-notify-failure.ts` | `DOOR_FAILED_CLAUSE` names the lost demo link (DESIGN-GAP) |
+| `src/core/portal/journal-seam.test.ts` | positive and negative rows for `doorFailed` and `fault`; the `demo_sample=refused reason=config` line moved from STATE to FAULTS |
+| `src/core/run-notify-failure.test.ts` | clause D names `demo_request=failed` |
+| `AGENTS.md`, `deploy/README.md` | `send --confirm`, `newsletter check partial`, `door_failed=`, `faults=`, `demo_db=` surfaces |
+| `follow-ups/review-fixes.md` (new) | closures with evidence, and every not-taken finding with a `Trigger:` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (first run, no implementation, no stubs needed: the new tests assert on existing symbols) | 68 failed, e.g. `readiness-names`: `parser arm: expected '…' to contain 'demo_db=*'`; props: `AssertionError: expected [] to deeply equal [ 'portal: demo_db=busy' ]`; `ad-ops`: `expected [] to deeply equal [ 'portal_demo_db=SQLITE_CORRUPT' ]`; `prod-verify`: `expected '' to be 'prod-verify: portal_demo_db missing (…'`; wrapper fixtures 46 failed |
-| GREEN | all touched files green (986 tests in the two shell-heavy files) |
-| Break 1: `demo_db=*` dropped from the `ad-ops-root` case only | first attempt stayed green for the enumerating test (the second `demo_db=*)` arm line satisfied the substring), so the test now reads the one multi-name case line (`armOf`); then red in `readiness-names` (ad-ops-root row) and the 4 `ad-ops` fixture/order rows; the wrapper `-t demo` rows stayed green (11 passed): the two parsers are checked separately |
-| Break 2: `demo_db=` appended to the four-field line | red: the wrapper fixture rows and the three M-3 rows (byte-identical line) |
-| Break 3: `portal_demo_db` into `mkeys` | red: the two chat-rule old-status rows, the M-3 all-missing row, the demo missing row |
-| Break 4: `demo_db=error` for busy | red: `demo-tile.test.ts` busy row (`expected [ 'portal: demo_db=error' ] to deeply equal [ 'portal: demo_db=busy' ]`), unavailable row red by dedup |
-| lint / format / typecheck | OK (prettier fixed three files) |
-| Vitest | baseline 267 files / 5372 tests at `f185e03`; now 270 / 5512 (+3 files, +140 vs baseline; phase 3 alone +123 over 5389) |
-| install-ops.test.sh / shellcheck | ALL PASSED / clean |
+| RED | 3 failed: `AssertionError: portal: demo_sample=refused reason=config: expected false to be true` (fault rows), `portal: demo_request=failed stage=conn \| Error ECONNREFUSED: expected false to be true` (doorFailed), and the clause row `expected '…' to contain 'link demo mógł nie dotrzeć (\`demo_request=failed\`'` (no stub needed, assertions on existing symbols) |
+| GREEN | `journal-seam`, `run-notify-failure`, `deploy` and `src/core/portal` green (30 files / 1889 tests) |
+| Break 1: `demo_request=rejected` added to the `doorFailed` ERE | red: `portal: demo_request=rejected smtp=550: expected true to be false`; restored |
+| Break 2: `demo_request=failed` dropped from the wrapper's `door_failed` copy only | `journal-seam` alone stayed green (it reads the fixture, not the wrapper); the equality loop in `deploy/systemd/ai-digest-run.test.ts` went red (`expected '#!/usr/bin/env bash…' to contain '^portal: (newsletter_unsubscribe=(fai…'`); restored. Row 4.5 names the fixture-only break: the wrapper copy is the check of the same loop, red from the other side |
+| Break 3: `demo_sample=refused` without the reason restriction in `fault` | red: `portal: demo_sample=refused reason=session: expected true to be false` (two rows); restored |
+| Seam sweep | `PORTAL_DEMO_DB` resets: 3 beside the 3 `PORTAL_EDITIONS_DB` resets (plus the parser arm); every `CHECK_SENTENCE` key has a literal `check_fail` in the wrapper; `NEWSLETTER_CHECK_ERE` wrapper copy has `partial` and `edition=…\|none`; no stale text found for `ignored by the parsers`, `ponowienie 07:30`, `sent_at = send_started_at`; no duplicated token-hash helper found in `core/demo|guests|newsletter` |
+| lint / format / typecheck | OK |
+| Vitest | baseline 267 files / 5372 tests at `f185e03`; now 270 / 5513 (+3 files, +141 vs baseline; phase 4 alone +1 test, the rest are rows inside loops). A first full run beside shellcheck and the installer container had 13 timing failures in `scripts/*` and `deploy/ops/*`; the same files alone: 24 files / 1138 passed, and the next full run alone was green: load, not code |
+| shellcheck / `install-ops.test.sh` | clean / `ALL PASSED` |
 | build / smoke 3100 | OK / OK |
-| E2E full (`CI=true pnpm exec playwright test`, ports 3102/3103 free) | 153 passed, no retry, no flaky line = baseline + 0 (no spec added; the phase changes only journal lines, no rendered output). Three earlier full runs were red on `team-summary-share.spec.ts:39` (the Stop race, known flaky, open issue #143: the fake answer finished before the Stop click; 50 serial tests then did not run) and, without `CI=true`, on anon mail-count races between parallel workers; the same spec passed alone on stashed baseline and alone on this branch, and the last full run was green. Not accepted as a retry-only pass: the gate is the final clean run |
+| E2E | skipped: `Full e2e in phase gate: no` (the phase changes ERE copies, a clause and docs only; phase 3's full run was 153 passed) |
 
 ## 4. Next command
 
-`/10x-tdd audit-165-newsletter-demo-fixes phase 4`
+`/10x-impl-review audit-165-newsletter-demo-fixes`
 
 ## 5. Open
 
-- `[human]` rows 1.7, 1.8, 2.9, 2.10, 3.10, 3.11; `[reviewer]` 1.9, 3.12.
+- `[human]` rows 1.7, 1.8, 2.9, 2.10, 3.10, 3.11, 4.7 (DESIGN-GAP `DOOR_FAILED_CLAUSE`), 4.12–4.14; `[reviewer]` 1.9, 3.12, 4.8–4.11.
 - `ARTIFACT GAP`: none.
-- Note for the gate: a full E2E run needs `CI=true` (one worker, as `scripts/ci-local/e2e.sh`), otherwise the anon projects race on the shared mail sink; `team-summary-share.spec.ts:39` is #143.
+- Not taken, with triggers: `follow-ups/review-fixes.md`.
+- Note for the gate: a full E2E run needs `CI=true`; `team-summary-share.spec.ts:39` is the known flaky #143.
 
 ## 6. Autonomous decisions
 
-1. Gate prompts decided in place; committed the planned set only, stopped after phase 3. Driver stays `tdd`.
-2. No stub needed for RED: the tests assert fixture words, status keys and journal lines that the unchanged code does not produce (assertion failures, no missing module).
-3. `readiness-names.test.ts` reads the single multi-name case line instead of any `<name>=*` substring (break 1 proved the weaker check green); `EXCEPTIONS` is empty today.
-4. The old status order tests of `ad-ops.test.ts` (`M3_UNKNOWN`, `M3_UNKNOWN_KEYS`) gained `portal_demo_db=unknown`; the M-3 `m3Keys` helper and the four-field wrapper line stayed four fields.
-5. `[human-review]` Decision 3 (new check reasons `demo-db`, `demo-lost`, stamp `demo-configured`) and the DESIGN-GAP sentence `CHECK_SENTENCE["demo-db"]` are the plan's own proposals, recorded in rows 3.10 and 3.11.
-6. Runbook § 17 restore note added for `demo-lost` (plan review F3), § 16 gets the whole description in one bullet beside the M-3 one.
+1. Gate prompts decided in place; committed the planned set only and stopped after the last phase. Driver stays `tdd`; the docs, follow-ups and sweep were done inline in the same commit.
+2. `change.md` status set to `implemented` in this commit (the skill's last-phase rule; phases 1–3 left it at `plan_reviewed`).
+3. `[human-review]` the extended `DOOR_FAILED_CLAUSE` sentence and the new `demo_sample=refused reason=config|file|compose` fault words are the plan's own proposals (row 4.7).
+4. Break 2 of the plan (fixture only) is covered from the wrapper side by the equality loop; both directions of the copy are protected.
