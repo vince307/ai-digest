@@ -22,6 +22,7 @@ const STATE_WORDS: Record<string, string> = {
   "portal: newsletter_sends_db=error": "only the engine CLI `newsletter check|send` reaches it, never the portal journal; it shows as `newsletter_check=unavailable` on the check line and `stopped=store` on the list run",
   "portal: plan_db=unavailable": "shown by the plan tile and the check line, not a fault count",
   "portal: plan_db=busy": "the engine is writing; the plan tile says „Silnik pracuje”, informational",
+  "portal: demo_db=busy": "the engine is writing; the demo tile says „Silnik pracuje”, informational",
   "portal: plan_db=unparsed": "an event with no usable window (informational, counted by the nightly plan_unparsed=)",
 };
 
@@ -34,6 +35,10 @@ const TEMPLATES: { file: string; needle: string; line: string; counted: boolean;
   { file: "core/tester/door.ts", needle: "tester_request=${word}", line: "portal: tester_request=uncertain stage=conn", counted: true },
   { file: "core/demo/door.ts", needle: "demo_request=${word}", line: "portal: demo_request=failed stage=conn", counted: true },
   { file: "core/db/newsletter-sends.ts", needle: "newsletter_sends_db=error", line: "portal: newsletter_sends_db=error", counted: false, why: STATE_WORDS["portal: newsletter_sends_db=error"] },
+  { file: "app/dashboard/demo-tile.tsx", needle: "demo_db=${counts.state}", line: "portal: demo_db=unavailable", counted: true },
+  { file: "app/dashboard/demo-tile.tsx", needle: "demo_db=${counts.state}", line: "portal: demo_db=busy", counted: false, why: STATE_WORDS["portal: demo_db=busy"] },
+  { file: "app/guests/guests-props.ts", needle: "demo_db=${view.state}", line: "portal: demo_db=unavailable", counted: true },
+  { file: "app/guests/guests-props.ts", needle: "demo_db=${view.state}", line: "portal: demo_db=busy", counted: false, why: STATE_WORDS["portal: demo_db=busy"] },
   { file: "core/demo/door.ts", needle: "demo_request=${word}", line: "portal: demo_request=rejected smtp=550", counted: false, why: STATE_WORDS["portal: demo_request=rejected"] },
   { file: "core/demo/sample.ts", needle: "demo_sample=${word}", line: "portal: demo_sample=failed smtp=550 stage=rcpt", counted: true },
   { file: "core/demo/sample.ts", needle: "demo_sample=${word}", line: "portal: demo_sample=uncertain stage=conn", counted: true },

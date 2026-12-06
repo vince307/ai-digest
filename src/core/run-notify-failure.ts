@@ -128,6 +128,9 @@ export const CHECK_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan audit-165-newsletter-demo-fixes (owner accepts it in a [human] row).
   "newsletter-partial":
     "Wysyłka listy dla wydania z ostatnich 36 h nie objęła wszystkich potwierdzonych subskrybentów (`newsletter_check=partial reason=left`) albo ma niepotwierdzone doręczenia (`reason=started`) — przy `left` uruchom `systemctl start ai-digest-newsletter.service` (wznowi od brakujących), przy `started` sprawdź linię `run: mode=newsletter detail started=` w `ssh ad-ops runs` (runbook § 15).",
+  // DESIGN-GAP: new sentence proposed by the plan audit-165-newsletter-demo-fixes (owner accepts it in a [human] row).
+  "demo-db":
+    "Magazyn kontaktów demo (root/data/demo.db) jest nieczytelny albo ma wersję spoza obrazu (`run: mode=check demo_db=<słowo>`): wejścia demo i „Kontakty demo” nie działają — sprawdź `ssh ad-ops status` (`portal_demo_db=`) i runbook § 16.",
   // DESIGN-GAP: replaces the Friday sentence in the check mail (plan audit-batch-2026-12; the owner accepts it in a [human] row).
   "edition-orphaned":
     "Tydzień jest oznaczony jako wysłany, ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`), np. po odtworzeniu kopii — sprawdź w skrzynce, czy wyszły oba wydania tego tygodnia (runbook § 7).",

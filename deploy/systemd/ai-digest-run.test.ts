@@ -68,7 +68,7 @@ import {
   NEWSLETTER_CHECK_ERE,
   NEWSLETTER_CHECK_PREDATES_ERE,
 } from "../engine-line-fixtures";
-import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_DEMO, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
 const OPS_ROOT = resolve("deploy/ops/ad-ops-root");
@@ -931,6 +931,9 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     if (f.ready !== "unknown") {
       const m = f.m3 ?? NO_M3;
       expect(r.out).toContain(`run: mode=check plan_db=${m.planDb} guests_db=${m.guestsDb} newsletter_db=${m.newsletterDb} editions_db=${m.editionsDb}\n`);
+      expect(r.out).toContain(`run: mode=check demo_db=${f.demo ?? NO_DEMO}\n`);
+    } else {
+      expect(r.out).not.toContain("run: mode=check demo_db=");
     }
     // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
     // line other than `ok` is its own alarm (OB-83), however the ready word reads.
@@ -939,7 +942,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.code).toBe(f.ready === "yes" && !engineAlarm && !chatAlarm ? 0 : 1);
     // The chat words are informational: they never reach ready/problems, only the check's own reasons.
     const reasonList = /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
-    expect(reasonList.filter((x) => /^(chat|share|settings|usage|plan|guests|newsletter|editions)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
+    expect(reasonList.filter((x) => /^(chat|share|settings|usage|plan|guests|newsletter|editions|demo)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -1276,6 +1279,48 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
       const r = m3("guests_db=ok");
       expect(r.out).toContain("run: mode=check stamp=failed name=guests-configured\n");
       expect(reasons(r)).toContain("stamp-failed");
+    });
+  });
+
+  describe("ai-digest-run check: demo_db (OB-436)", () => {
+    const demo = (...l: string[]) => wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1", ...l) });
+    const stamp = () => join(appDir, "demo-configured");
+
+    it("its own line follows the four-field M-3 line, which stays byte-identical", () => {
+      const r = demo("plan_db=ok version=1/1", "demo_db=ok version=1/1");
+      const m3 = "run: mode=check plan_db=ok guests_db=unknown newsletter_db=unknown editions_db=unknown\n";
+      const i = r.out.indexOf(m3);
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(r.out.slice(i + m3.length).startsWith("run: mode=check demo_db=ok\n")).toBe(true);
+      expect(reasons(r)).toEqual([]);
+    });
+
+    it("a coded word is demo-db; absent and DB_TOO_OLD are quiet; no line prints unknown", () => {
+      const r = demo("demo_db=SQLITE_CORRUPT");
+      expect(r.out).toContain("run: mode=check demo_db=SQLITE_CORRUPT\n");
+      expect(reasons(r)).toEqual(["demo-db"]);
+      expect(r.code).toBe(1);
+      expect(reasons(demo("demo_db=absent"))).toEqual([]);
+      expect(reasons(demo("demo_db=DB_TOO_OLD"))).toEqual([]);
+      const q = demo();
+      expect(q.out).toContain("run: mode=check demo_db=unknown\n");
+      expect(reasons(q)).toEqual([]);
+    });
+
+    it("ok writes the stamp; absent after it is demo-lost; unknown leaves it alone", () => {
+      demo("demo_db=ok version=1/1");
+      expect(existsSync(stamp())).toBe(true);
+      const r = demo("demo_db=absent");
+      expect(reasons(r)).toEqual(["demo-lost"]);
+      expect(r.code).toBe(1);
+      const before = readFileSync(stamp(), "utf8");
+      expect(reasons(demo("demo_db=unknown"))).toEqual([]);
+      expect(readFileSync(stamp(), "utf8")).toBe(before);
+    });
+
+    it("absent without a stamp is quiet and writes none", () => {
+      expect(reasons(demo("demo_db=absent"))).toEqual([]);
+      expect(existsSync(stamp())).toBe(false);
     });
   });
 

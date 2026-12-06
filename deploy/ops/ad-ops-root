@@ -273,7 +273,7 @@ portal_state() {
   echo "portal_active=$active"
   echo "portal_tag=$tag"
   local ready=unknown problems=unknown
-  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown plan_db=unknown guests_db=unknown newsletter_db=unknown editions_db=unknown landing=unknown
+  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown plan_db=unknown guests_db=unknown newsletter_db=unknown editions_db=unknown demo_db=unknown landing=unknown
   if [[ "$tag" != none ]]; then
     portal_ready
   fi
@@ -283,7 +283,7 @@ portal_state() {
   fi
   if [[ "$ready" == unknown ]]; then
     chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown
-    plan_db=unknown guests_db=unknown newsletter_db=unknown editions_db=unknown
+    plan_db=unknown guests_db=unknown newsletter_db=unknown editions_db=unknown demo_db=unknown
   fi
   echo "portal_health=$health"
   echo "portal_ready=$ready"
@@ -299,6 +299,7 @@ portal_state() {
   echo "portal_guests_db=$guests_db"
   echo "portal_newsletter_db=$newsletter_db"
   echo "portal_editions_db=$editions_db"
+  echo "portal_demo_db=$demo_db"
   echo "portal_landing=$landing"
 }
 
@@ -327,7 +328,7 @@ portal_ready() {
         item="${item%% *}"
         if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
         ;;
-      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=*)
+      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=* | demo_db=*)
         item="${l#*=}"
         item="${item%% *}"
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
@@ -339,6 +340,7 @@ portal_ready() {
           guests_db=*) guests_db="$item" ;;
           newsletter_db=*) newsletter_db="$item" ;;
           editions_db=*) editions_db="$item" ;;
+          demo_db=*) demo_db="$item" ;;
           *) usage_db="$item" ;;
         esac
         ;;

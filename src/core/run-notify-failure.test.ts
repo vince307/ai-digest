@@ -740,6 +740,16 @@ describe("check mail: the reasons line (daily-guardian OB-249)", () => {
     expect(first).toContain("systemctl start ai-digest-newsletter.service");
   });
 
+  it("a demo-db reason appends its sentence naming the check line, the status key and the runbook", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=demo-db");
+    const first = parse(fake.raws[0]!).text.split("\n")[0];
+    expect(first).toBe(`${PLAIN} Powody: demo-db. ${CHECK_SENTENCE["demo-db"]}`);
+    expect(first).toContain("run: mode=check demo_db=");
+    expect(first).toContain("portal_demo_db=");
+    expect(first).toContain("runbook § 16");
+  });
+
   it("a portal-url reason appends its sentence", async () => {
     const fake = await fakeServer();
     await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=portal-url");

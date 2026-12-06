@@ -236,6 +236,31 @@ if [[ "$portal" == enabled ]]; then
         esac
       done
     fi
+    # Demo store key (OB-436): its own group after the M-3 four, the same rule, its own single missing-key notice.
+    dkeys=(portal_demo_db)
+    dvals=()
+    d_missing=0
+    for k in "${dkeys[@]}"; do
+      v="$(sed -n "s/^$k=//p" <<<"$status" | tail -n 1)"
+      dvals+=("$v")
+      [[ -n "$v" ]] || d_missing=1
+    done
+    if ((d_missing)); then
+      echo "prod-verify: ${dkeys[*]} missing (ad-ops-root not reinstalled yet); demo store not checked" >&2
+    else
+      for i in "${!dkeys[@]}"; do
+        k="${dkeys[$i]}"
+        v="${dvals[$i]}"
+        case "$(chat_class "$k" "$v")" in
+          image)
+            echo "prod-verify: $k=$v (the image can cause or fix this)" >&2
+            image_fault=1
+            ;;
+          external) external+=("$k=$v") ;;
+          notice) echo "prod-verify: $k=$v (not classified; store state noted, exit unchanged)" >&2 ;;
+        esac
+      done
+    fi
     if ((image_fault)); then
       exit 1
     fi

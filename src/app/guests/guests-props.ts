@@ -1,6 +1,7 @@
 import { listDemoContacts } from "../../core/demo/operations";
 import { listGuestsView } from "../../core/guests/operations";
 import type { GuestRow, GuestStatus } from "../../core/db/guests";
+import { portalLog, type LogDeps } from "../../core/portal/log";
 import type { Role } from "../../core/portal/roles";
 import { formatWarsaw } from "../../core/status/format";
 
@@ -108,11 +109,18 @@ export type ContactsProps = { state: "ok"; rows: DemoContactRowProps[] } | { sta
  * empty list, a faulty one „niedostępne”. For anyone but the owner it is null and the store is never opened: a demo
  * visitor's props carry no contact (the address of one visitor must never reach another).
  */
-export function contactsProps(env: Record<string, string | undefined>, role: Role = "owner"): ContactsProps | null {
+export function contactsProps(
+  env: Record<string, string | undefined>,
+  role: Role = "owner",
+  log?: LogDeps,
+): ContactsProps | null {
   if (role !== "owner") return null;
   const view = listDemoContacts(env);
-  if (view.state === "busy") return { state: "busy" };
-  if (view.state === "unavailable") return { state: "unavailable" };
+  // OB-436: a busy or faulty store leaves one fixed-word journal line, never an address.
+  if (view.state === "busy" || view.state === "unavailable") {
+    portalLog(`demo_db=${view.state}`, {}, log);
+    return { state: view.state };
+  }
   return {
     state: "ok",
     rows: view.contacts.map((c) => ({
