@@ -636,15 +636,15 @@ changes. A rollback to the previous image is safe (combination table above). `de
 
 #### Automated
 
-- [ ] 3.1 `readiness-names.test.ts`: green with all nine names; red before the wrapper/`ad-ops-root`/`prod-verify.sh` edits (observed in the red step).
-- [ ] 3.2 `ai-digest-run.test.ts` (fixture loop + rows): the flipped fixture → `run: mode=check demo_db=SQLITE_CORRUPT` and `reasons=…demo-db`; `absent`/`DB_TOO_OLD`/no line → no reason (`unknown` printed for no line); the four-field M-3 line byte-identical in every row; unknown readiness → no `demo_db=` line; a stamped `demo-configured` with `demo_db=absent` → `demo-lost`; `ok` writes the stamp; `unknown` leaves it.
-- [ ] 3.3 `ad-ops.test.ts`: the fixture loop prints `portal_demo_db=<f.demo ?? unknown>`; `portal_landing=` directly follows `portal_demo_db=`; unknown readiness → `portal_demo_db=unknown`.
-- [ ] 3.4 `prod-verify.test.ts`: the five demo rows above; the M-3 rows and their single notice unchanged.
-- [ ] 3.5 `demo-tile` / `guests-props` tests: owner + `busy` → one `demo_db=busy` line; owner + `unavailable` → `demo_db=unavailable`; owner + `ok`/`absent` → no line; demo/guest roles → no read, no line; `journal-emitters-scan.test.ts` green with the new rows.
-- [ ] 3.6 `run-notify-failure.test.ts`: a check mail with `demo-db` carries the sentence; the literal-word test green.
-- [ ] 3.7 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
-- [ ] 3.8 Deliberate breaks, each red then restored, meta-check in handoff §3: drop `demo_db=*` from the `ad-ops-root` case only (the enumerating test and the `ad-ops` fixture loop go red, the wrapper rows stay green: proves the two parsers are checked separately); append `demo_db=` to the four-field line instead of its own line (the byte-identical row goes red); put `portal_demo_db` into `mkeys` (the M-3 missing-notice row goes red on an old status); log `demo_db=error` for busy (the props row goes red).
-- [ ] 3.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E `pnpm exec playwright test` (baseline 153 passed, ports 3102/3103 free first; no retry-only pass, lesson).
+- [x] 3.1 `readiness-names.test.ts`: green with all nine names; red before the wrapper/`ad-ops-root`/`prod-verify.sh` edits (observed in the red step). — 2c63b8b9
+- [x] 3.2 `ai-digest-run.test.ts` (fixture loop + rows): the flipped fixture → `run: mode=check demo_db=SQLITE_CORRUPT` and `reasons=…demo-db`; `absent`/`DB_TOO_OLD`/no line → no reason (`unknown` printed for no line); the four-field M-3 line byte-identical in every row; unknown readiness → no `demo_db=` line; a stamped `demo-configured` with `demo_db=absent` → `demo-lost`; `ok` writes the stamp; `unknown` leaves it. — 2c63b8b9
+- [x] 3.3 `ad-ops.test.ts`: the fixture loop prints `portal_demo_db=<f.demo ?? unknown>`; `portal_landing=` directly follows `portal_demo_db=`; unknown readiness → `portal_demo_db=unknown`. — 2c63b8b9
+- [x] 3.4 `prod-verify.test.ts`: the five demo rows above; the M-3 rows and their single notice unchanged. — 2c63b8b9
+- [x] 3.5 `demo-tile` / `guests-props` tests: owner + `busy` → one `demo_db=busy` line; owner + `unavailable` → `demo_db=unavailable`; owner + `ok`/`absent` → no line; demo/guest roles → no read, no line; `journal-emitters-scan.test.ts` green with the new rows. — 2c63b8b9
+- [x] 3.6 `run-notify-failure.test.ts`: a check mail with `demo-db` carries the sentence; the literal-word test green. — 2c63b8b9
+- [x] 3.7 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean. — 2c63b8b9
+- [x] 3.8 Deliberate breaks, each red then restored, meta-check in handoff §3: drop `demo_db=*` from the `ad-ops-root` case only (the enumerating test and the `ad-ops` fixture loop go red, the wrapper rows stay green: proves the two parsers are checked separately); append `demo_db=` to the four-field line instead of its own line (the byte-identical row goes red); put `portal_demo_db` into `mkeys` (the M-3 missing-notice row goes red on an old status); log `demo_db=error` for busy (the props row goes red). — 2c63b8b9
+- [x] 3.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E `pnpm exec playwright test` (baseline 153 passed, ports 3102/3103 free first; no retry-only pass, lesson). — 2c63b8b9
 
 #### Manual
 
