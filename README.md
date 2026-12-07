@@ -1,36 +1,124 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Digest
 
-## Getting Started
+A self-hosted digest of new videos and blog posts from AI and developer-tooling creators. It fetches transcripts,
+summarises each item with a watch / skim / skip verdict through the Claude Agent SDK, and mails two editions a week
+(Tuesday and Friday). A Next.js portal on top of the same engine and database lets the owner browse items, chat
+about a single video, tune prompts and sources, invite guests, and run the newsletter and a read-only demo.
 
-First, run the development server:
+The product is in Polish (digest, e-mails, UI copy); code, comments and engineering docs are in English.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+It runs in production on a small VPS and has delivered the digest on its own every week since November 2026.
+
+## Why this repository is public
+
+The code is only half of it. This repo is also a record of **how** the application was built: a plan-driven,
+agent-assisted workflow where every change goes through the same written chain and the same automated gates,
+and where each decision, review and production finding is kept next to the code.
+
+| | |
+|---|---|
+| Built | 2026-11-06 → today, three milestones closed or in progress |
+| Changes | 74 archived changes, each with research, plan, reviews and hand-off |
+| Tests | 270 Vitest files, 42 Playwright specs, container tests for the server installer |
+| Audits | 42 observability audits feeding batched fix slices |
+| Ops | Docker + systemd timers, forced-command SSH accounts, alarms by e-mail, nightly verified backups |
+
+## The workflow
+
+```mermaid
+flowchart LR
+    A[Shape notes] --> B[PRD]
+    B --> C[Tech stack]
+    C --> D[Roadmap<br/>milestones → vertical slices]
+    D --> E
+
+    subgraph E[Per slice]
+        direction LR
+        E1[research] --> E2[plan] --> E3[plan review] --> E4[implement / TDD / E2E] --> E5[implementation review] --> E6[archive]
+    end
+
+    E --> F[PR]
+    F --> G{{ci-local gate<br/>lint · types · unit · build<br/>ops checks · image smoke · E2E}}
+    G --> H[deploy + verify<br/>rollback on defect]
+    H --> I[observability audit]
+    I -->|findings batched| D
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Foundation documents** set direction before any code: [`context/foundation/`](context/foundation/) holds the
+  PRD (and its versions), tech-stack decision, roadmap, test plan, lessons and the human decision ledger.
+- **Every change is a folder** in [`context/archive/`](context/archive/): `change.md` (identity and scope),
+  `research.md`, `plan.md` with a progress table, `reviews/` (plan review, implementation review, visual review),
+  `handoff.md` and follow-ups. A good example to start with:
+  [`2026-11-29-newsletter-signup`](context/archive/2026-11-29-newsletter-signup/).
+- **Gates, not good intentions.** Agent edits are linted and tested on every write by local hooks; the merge
+  gate is the `ci-local` commit status produced by [`scripts/ci-local.sh`](scripts/ci-local.sh), which runs lint,
+  type-check, Vitest, the Next.js build, shell/workflow linters, the installer's container test, the image smoke
+  test and the whole Playwright suite in Docker on the exact commit.
+- **Production feeds back into the plan.** [`scripts/prod-verify.sh`](scripts/prod-verify.sh) decides between
+  "ok", "roll back" and "external problem"; the daily guardian and check runs mail alarms with fixed, parseable
+  log words; observability audits in [`context/audits/observability/`](context/audits/observability/) are
+  batched into fix slices on the roadmap.
+- **Humans decide the human things.** Rows that need the owner (copy acceptance, go-live, consent text) are
+  tagged and resolved in dedicated decision sessions, recorded in
+  [`context/foundation/human-ledger.md`](context/foundation/human-ledger.md).
+- **Agent rules live in the repo**: [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md) (the contract every
+  agent session reads), [`context/foundation/autonomous-run.md`](context/foundation/autonomous-run.md) with its
+  machine half [`autonomous-run.env`](context/foundation/autonomous-run.env) (gate commands, deploy, verify and
+  rollback for unattended runs), and [`docs/claude-settings.local.json`](docs/claude-settings.local.json)
+  (the permission allow/deny list the agent works under).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The workflow follows the [10xDevs](https://10xdevs.pl) course chain; the course's own skills are not part of this
+repository.
 
-Fonts are self-hosted (Inter, Space Grotesk, IBM Plex Mono) under `public/fonts/`, declared in `src/app/fonts.css`.
+## Architecture
 
-## Learn More
+```
+            cron / systemd timers                         browser
+                    │                                        │
+         ┌──────────▼──────────┐                  ┌──────────▼──────────┐
+         │  Engine CLI (Node)  │                  │  Portal (Next.js 16) │
+         │ fetch → transcripts │                  │  owner · guest · demo│
+         │ → summarise → build │                  │  chat · settings ·   │
+         │ → send → newsletter │                  │  newsletter · status │
+         └──────────┬──────────┘                  └──────────┬──────────┘
+                    │        same src/core/ operations        │
+                    └──────────────┬──────────────────────────┘
+                                   ▼
+                     SQLite stores (one file per concern,
+                     forward-only migrations, rollback-safe)
+```
 
-To learn more about Next.js, take a look at the following resources:
+- **Engine** (`src/core/`): YouTube Data API and RSS/Atom collection, transcript fetchers with fallback,
+  summaries through one Claude Agent SDK adapter per use, Markdown digest and SMTP delivery. Every command has
+  fixed exit codes and log words that the wrapper and alarms parse.
+- **Portal** (`src/app/`): server components by default, one proxy gate for every route, role guards checked by
+  a test that scans every page, route and Server Action. Every portal action calls the same engine operation as
+  the CLI.
+- **Ops** (`deploy/`, `scripts/`): one image with two entrypoints, systemd units and a wrapper that decides its
+  own alarms, restricted SSH accounts for the agent and the deploy, Caddy in front of the portal, and verified
+  nightly snapshots pulled to a home device. The runbook is [`deploy/README.md`](deploy/README.md).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Stack
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+TypeScript, Node 22, pnpm, Next.js 16 (App Router), Tailwind CSS 4, SQLite (`better-sqlite3`), Claude Agent SDK
+(subscription auth, no API key), nodemailer, Vitest, Playwright, Docker, systemd, Caddy.
 
-## Deploy on Vercel
+## Running it locally
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+pnpm install
+cp .env.example .env          # YouTube API key, SMTP settings
+pnpm run fetch                # collect new videos and posts
+pnpm run transcripts
+pnpm run summarise            # needs a logged-in Claude subscription
+pnpm run build-digest
+pnpm dev                      # the portal
+node_modules/.bin/vitest run  # unit tests
+pnpm exec playwright test     # browser tests
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Every command, its output lines and exit codes are documented in [`AGENTS.md`](AGENTS.md#commands).
+
+## License
+
+[MIT](LICENSE).
